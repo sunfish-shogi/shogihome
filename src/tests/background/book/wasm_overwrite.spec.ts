@@ -64,6 +64,23 @@ describe.each(cases)("background/book overwrite (backend=wasm, format=$format)",
     expect(await usis()).toContain("9g9f");
   });
 
+  it("error while closing the temporary file", async () => {
+    vi.spyOn(fs.WriteStream.prototype, "close").mockImplementation(function (
+      this: fs.WriteStream,
+      callback?: (err?: NodeJS.ErrnoException | null) => void,
+    ) {
+      this.destroy();
+      callback?.(new Error("test close error"));
+    });
+    await expect(saveBook(defaultBookSession, target)).rejects.toThrow("test close error");
+    // 元のファイルは変更されず、編集内容も残る
+    expect(fs.readFileSync(target)).toEqual(original);
+    expect(tempFiles()).toEqual([]);
+    expect(getBookInfo(defaultBookSession)).toMatchObject({ path: target, unsaved: true });
+    vi.restoreAllMocks();
+    expect(await usis()).toContain("9g9f");
+  });
+
   it("crash while writing", async () => {
     vi.spyOn(c.wasm.prototype, "store").mockRejectedValue(new BookWasmCrashError("test"));
     await expect(saveBook(defaultBookSession, target)).rejects.toThrow(

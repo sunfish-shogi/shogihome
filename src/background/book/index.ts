@@ -942,15 +942,18 @@ async function overwriteWasmBook(
   // 書き出し中に他のユーザーから読めないように、所有者だけが読み書きできる権限で作る
   const file = fs.createWriteStream(tempPath, { flags: "wx", mode: 0o600 });
   file.on("error", () => {});
+  const closeFile = () =>
+    new Promise<void>((resolve, reject) => file.close((e) => (e ? reject(e) : resolve())));
   try {
     await storeWasmBook(book, file, onProgress);
+    // 置き換える前に一時ファイルを閉じる (閉じる時のエラーも書き出しの失敗として扱う)
+    await closeFile();
   } catch (e) {
-    await new Promise((resolve) => file.close(resolve));
+    await closeFile().catch(() => {});
     await removeTemp();
     handleWasmCrash(book, e, path, { overwrite: true });
   }
-  // 置き換える前に一時ファイルを閉じ、元のファイルの権限を引き継ぐ
-  await new Promise((resolve) => file.close(resolve));
+  // 元のファイルの権限を引き継ぐ
   // 権限を変更できないファイルシステムでは、所有者だけが読み書きできる権限のまま置き換える
   await fs.promises.chmod(tempPath, mode & 0o7777).catch((e) => {
     getAppLogger().warn("Failed to restore the permissions of the book file: %s", e);
