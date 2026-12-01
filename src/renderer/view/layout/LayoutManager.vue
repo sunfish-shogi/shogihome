@@ -101,6 +101,7 @@
               <option value="ControlGroup2">{{ t.controlGroup }}2</option>
               <option value="SimpleBoard">{{ t.bookStyleDiagram }}</option>
               <option value="ElapsedTimeChart">{{ t.elapsedTimeChart }}</option>
+              <option value="Precedents">{{ t.precedents }}</option>
             </select>
             <button @click="insertCustomProfileComponent">{{ t.insert }}</button>
           </div>
@@ -739,6 +740,15 @@ const insertCustomProfileComponent = () => {
         height: 200,
       });
       break;
+    case "Precedents":
+      components.unshift({
+        type,
+        left: 0,
+        top: 0,
+        width: 600,
+        height: 300,
+      });
+      break;
   }
   store.updateCustomProfile(store.currentProfileURI, { ...profile, components });
 };
@@ -756,6 +766,7 @@ const componentTypeName = (type: UIComponent["type"]) => {
     ControlGroup2: `${t.controlGroup}2`,
     SimpleBoard: t.bookStyleDiagram,
     ElapsedTimeChart: t.elapsedTimeChart,
+    Precedents: t.precedents,
   }[type];
 };
 </script>

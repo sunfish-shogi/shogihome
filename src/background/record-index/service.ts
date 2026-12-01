@@ -1,0 +1,742 @@
+// 棋譜インデクスホストの本体。ルートの登録・更新の順番待ち・検索セッション・書き込みロックを扱う。
+// 通信方法 (utilityProcess のメッセージ) には依存しない。host.ts がメッセージとの対応を行う。
+// 仕様は specs/record-index.md を参照。
+
+import fs from "node:fs";
+import path from "node:path";
+import lockfile from "proper-lockfile";
+import {
+  AddRecordIndexRootErrorType,
+  AddRecordIndexRootResult,
+  PrecedentGameResult,
+  PrecedentItem,
+  PrecedentLocation,
+  PrecedentNextMoveStat,
+  PrecedentSearchSummary,
+  RecordIndexFileError,
+  RecordIndexRootOptions,
+  RecordIndexRootState,
+  RecordIndexRootStatus,
+  RecordIndexStatus,
+} from "@/common/record-index.js";
+import { ManifestVersions } from "./manifest.js";
+import { RootIndex, RootSnapshot } from "./root.js";
+import { FileIndexer, updateRoot } from "./update.js";
+import { RootUnavailableError, ScanCanceledError } from "./scan.js";
+import { NextMoveStat, searchAsync, SearchCanceledError, SearchSession } from "./search.js";
+import { SUPPORTED_EXTENSIONS, resolveRelPath } from "./indexer.js";
+import { DATE_UNKNOWN, NEXT_MOVE_NONE, NEXT_MOVE_SPECIAL } from "./wasm.js";
+
+export type RootConfig = {
+  id: string;
+  path: string;
+  realPath: string;
+  options: RecordIndexRootOptions;
+};
+
+type RootsFile = {
+  nextId: number;
+  roots: RootConfig[];
+};
+
+export type ServiceOptions = {
+  /** record-index ディレクトリ (roots.json・index.lock・<rootId>/ を置く) */
+  baseDir: string;
+  versions: ManifestVersions;
+  /** アプリ設定の textDecodingRule が自動判定かどうか */
+  autoDetect: boolean;
+  /** ファイルを読み込む関数を作る */
+  createIndexer: (rootPath: string) => FileIndexer;
+  /** 同時に読み込むファイルの数 (ワーカーの数) */
+  concurrency: number;
+  sortEntries: (data: Uint8Array) => void;
+  hashSFEN: (sfen: string) => bigint | Error;
+  onStatus?: (status: RecordIndexStatus) => void;
+  onLog?: (level: "info" | "warn" | "error", message: string) => void;
+  /** 一定の間隔で行う完全スキャンの間隔 (ms) */
+  fullScanIntervalMs?: number;
+  now?: () => number;
+};
+
+const DEFAULT_FULL_SCAN_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
+/** 1 回の更新の後に行うセグメントの統合の回数の上限 */
+const MAX_COMPACTIONS_PER_TASK = 16;
+/** 書き込みロックを取り直す間隔 */
+const LOCK_RETRY_INTERVAL_MS = 60_000;
+
+type Task = {
+  rootId: string;
+  /** 完全スキャンにするかどうか */
+  full: boolean;
+  /** 自動更新かどうか (エンジンを使っている間は一時停止する) */
+  auto: boolean;
+  /** 大きさと mtime が変わっていなくても読み直すファイル (保存時の通知) */
+  forceFiles?: Set<string>;
+};
+
+type RootRuntime = {
+  config: RootConfig;
+  index?: RootIndex;
+  state: RecordIndexRootState;
+  progress?: RecordIndexRootStatus["progress"];
+  rebuilding: boolean;
+  cancel: boolean;
+};
+
+type Session = {
+  id: number;
+  owner: string;
+  sfen: string;
+  session?: SearchSession;
+  /** 検索を始めた時点のルートの設定と世代 (検索セッションを破棄するときに release する) */
+  roots: { config: RootConfig; snapshot: RootSnapshot }[];
+  canceled: boolean;
+};
+
+function normalizeForCompare(p: string): string {
+  const resolved = path.resolve(p);
+  return process.platform === "win32" || process.platform === "darwin"
+    ? resolved.toLowerCase()
+    : resolved;
+}
+
+function isInside(child: string, parent: string): boolean {
+  const rel = path.relative(normalizeForCompare(parent), normalizeForCompare(child));
+  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
+function usiOfNextMove(code: number): string | undefined {
+  if (code === NEXT_MOVE_NONE || code & NEXT_MOVE_SPECIAL) {
+    return undefined;
+  }
+  const to = code & 0x7f;
+  const from = (code >> 7) & 0x7f;
+  const promote = (code >> 14) & 1;
+  const square = (index: number) =>
+    `${9 - (index % 9)}${String.fromCharCode("a".charCodeAt(0) + Math.floor(index / 9))}`;
+  const pieces = ["", "P", "L", "N", "S", "G", "B", "R"];
+  const fromStr = from < 81 ? square(from) : `${pieces[from - 81]}*`;
+  return `${fromStr}${square(to)}${promote ? "+" : ""}`;
+}
+
+/**
+ * 次の指し手の集計を renderer に返す形にする。終局 (特殊な手と、次の手が無い場合) は 1 つにまとめる。
+ */
+function mergeEndings(stats: NextMoveStat[]): PrecedentNextMoveStat[] {
+  const result: PrecedentNextMoveStat[] = [];
+  let ending: PrecedentNextMoveStat | undefined;
+  for (const s of stats) {
+    const usi = usiOfNextMove(s.nextMove);
+    if (usi) {
+      result.push({ usi, end: false, ...pickCounts(s), count: s.count });
+      continue;
+    }
+    if (!ending) {
+      ending = { end: true, count: 0, blackWin: 0, whiteWin: 0, draw: 0, unknown: 0 };
+      result.push(ending);
+    }
+    ending.count += s.count;
+    ending.blackWin += s.blackWin;
+    ending.whiteWin += s.whiteWin;
+    ending.draw += s.draw;
+    ending.unknown += s.unknown;
+  }
+  return result.sort((a, b) => b.count - a.count);
+}
+
+function pickCounts(s: NextMoveStat) {
+  return { blackWin: s.blackWin, whiteWin: s.whiteWin, draw: s.draw, unknown: s.unknown };
+}
+
+export class RecordIndexService {
+  private roots: RootRuntime[] = [];
+  private nextRootId = 0;
+  private releaseLock?: () => void;
+  private lockTimer?: NodeJS.Timeout;
+  private queue: Task[] = [];
+  private running?: Promise<void>;
+  private sessions = new Map<number, Session>();
+  private ownerSessions = new Map<string, number>();
+  private nextSearchId = 1;
+  private engineBusy = false;
+  private closed = false;
+
+  constructor(private options: ServiceOptions) {}
+
+  private get rootsFile(): string {
+    return path.join(this.options.baseDir, "roots.json");
+  }
+
+  get writable(): boolean {
+    return this.releaseLock !== undefined;
+  }
+
+  private log(level: "info" | "warn" | "error", message: string): void {
+    this.options.onLog?.(level, message);
+  }
+
+  /** 書き込みロックを取り、ルートを開く。ロックを取れない場合は読み取り専用で開く。 */
+  start(): void {
+    fs.mkdirSync(this.options.baseDir, { recursive: true });
+    this.tryLock();
+    this.loadRoots();
+    if (!this.writable) {
+      this.lockTimer = setInterval(() => this.retryLock(), LOCK_RETRY_INTERVAL_MS);
+      this.lockTimer.unref?.();
+    }
+    this.emitStatus();
+  }
+
+  private tryLock(): boolean {
+    try {
+      this.releaseLock = lockfile.lockSync(this.options.baseDir, {
+        lockfilePath: path.join(this.options.baseDir, "index.lock"),
+        stale: 10_000,
+        update: 5_000,
+        realpath: false,
+      });
+      return true;
+    } catch {
+      this.releaseLock = undefined;
+      return false;
+    }
+  }
+
+  /** 書き込み側が終了してロックが解放されたら、書き込み側になる。 */
+  private retryLock(): void {
+    if (this.closed || this.writable || !this.tryLock()) {
+      return;
+    }
+    clearInterval(this.lockTimer);
+    this.lockTimer = undefined;
+    this.log("info", "record index: acquired the write lock");
+    for (const root of this.roots) {
+      root.index?.close();
+      root.index = undefined;
+    }
+    this.loadRoots();
+    this.scheduleAutoUpdates();
+    this.emitStatus();
+  }
+
+  private loadRoots(): void {
+    let file: RootsFile = { nextId: 0, roots: [] };
+    try {
+      file = JSON.parse(fs.readFileSync(this.rootsFile, "utf-8")) as RootsFile;
+    } catch {
+      // 初回は roots.json が無い
+    }
+    this.nextRootId = file.nextId;
+    const existing = new Map(this.roots.map((r) => [r.config.id, r]));
+    // 別のアプリが登録を解除したルートのインデクスを閉じる (読み取り専用で読み直した場合)
+    const ids = new Set(file.roots.map((config) => config.id));
+    for (const root of this.roots) {
+      if (!ids.has(root.config.id)) {
+        root.index?.close();
+        root.index = undefined;
+      }
+    }
+    this.roots = file.roots.map((config) => {
+      const root: RootRuntime = existing.get(config.id) || {
+        config,
+        state: RecordIndexRootState.IDLE,
+        rebuilding: false,
+        cancel: false,
+      };
+      root.config = config;
+      this.openIndex(root);
+      return root;
+    });
+  }
+
+  private openIndex(root: RootRuntime): void {
+    if (root.index) {
+      return;
+    }
+    const dir = path.join(this.options.baseDir, root.config.id);
+    if (this.writable) {
+      const { index, reset } = RootIndex.open(dir, this.options.versions);
+      root.index = index;
+      root.rebuilding = reset;
+    } else {
+      root.index = RootIndex.openReadOnly(dir, this.options.versions);
+    }
+  }
+
+  private saveRoots(): void {
+    const file: RootsFile = { nextId: this.nextRootId, roots: this.roots.map((r) => r.config) };
+    const tmp = `${this.rootsFile}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(file, undefined, 2));
+    fs.renameSync(tmp, this.rootsFile);
+  }
+
+  getStatus(): RecordIndexStatus {
+    return {
+      writable: this.writable,
+      roots: this.roots.map((root) => ({
+        id: root.config.id,
+        path: root.config.path,
+        options: root.config.options,
+        state: root.state,
+        progress: root.progress,
+        gameCount: root.index?.gameCount ?? 0,
+        errorCount: root.index?.manifest.errors.length ?? 0,
+        lastScanTime: root.index?.manifest.lastScanTime,
+        diskUsage: root.index?.diskUsage() ?? 0,
+        rebuilding: root.rebuilding,
+        paused:
+          this.engineBusy &&
+          root.state === RecordIndexRootState.WAITING &&
+          this.queue.some((t) => t.rootId === root.config.id && t.auto),
+      })),
+    };
+  }
+
+  private emitStatus(): void {
+    this.options.onStatus?.(this.getStatus());
+  }
+
+  getErrors(rootId: string): RecordIndexFileError[] {
+    const root = this.findRoot(rootId);
+    return (root?.index?.manifest.errors || []).map((e) => ({
+      relPath: e.relPath,
+      message: e.message,
+    }));
+  }
+
+  private findRoot(rootId: string): RootRuntime | undefined {
+    return this.roots.find((r) => r.config.id === rootId);
+  }
+
+  /**
+   * ルートを登録して初回の作成を始める。
+   * @param replaceInner 既存のルートを含む場合に、内側のルートを削除して登録する
+   */
+  addRoot(
+    rootPath: string,
+    options: RecordIndexRootOptions,
+    replaceInner = false,
+  ): AddRecordIndexRootResult {
+    if (!this.writable) {
+      return { ok: false, error: AddRecordIndexRootErrorType.READ_ONLY };
+    }
+    let realPath: string;
+    try {
+      realPath = fs.realpathSync(rootPath);
+      if (!fs.statSync(realPath).isDirectory()) {
+        return { ok: false, error: AddRecordIndexRootErrorType.NOT_DIRECTORY };
+      }
+    } catch {
+      return { ok: false, error: AddRecordIndexRootErrorType.NOT_DIRECTORY };
+    }
+    for (const root of this.roots) {
+      if (normalizeForCompare(root.config.realPath) === normalizeForCompare(realPath)) {
+        return {
+          ok: false,
+          error: AddRecordIndexRootErrorType.ALREADY_REGISTERED,
+          conflictPaths: [root.config.path],
+        };
+      }
+      if (isInside(realPath, root.config.realPath)) {
+        return {
+          ok: false,
+          error: AddRecordIndexRootErrorType.INSIDE_EXISTING_ROOT,
+          conflictPaths: [root.config.path],
+        };
+      }
+    }
+    const inner = this.roots.filter((r) => isInside(r.config.realPath, realPath));
+    if (inner.length > 0) {
+      if (!replaceInner) {
+        return {
+          ok: false,
+          error: AddRecordIndexRootErrorType.CONTAINS_EXISTING_ROOT,
+          conflictPaths: inner.map((r) => r.config.path),
+        };
+      }
+      for (const root of inner) {
+        this.removeRoot(root.config.id);
+      }
+    }
+    const id = `${this.nextRootId++}`;
+    const root: RootRuntime = {
+      config: { id, path: rootPath, realPath, options },
+      state: RecordIndexRootState.IDLE,
+      rebuilding: false,
+      cancel: false,
+    };
+    this.roots.push(root);
+    this.openIndex(root);
+    this.saveRoots();
+    this.enqueue({ rootId: id, full: true, auto: false });
+    return { ok: true, id };
+  }
+
+  /** ルートを削除する。更新中の場合は中断してから削除する。 */
+  removeRoot(rootId: string): void {
+    const root = this.findRoot(rootId);
+    if (!root || !this.writable) {
+      return;
+    }
+    this.queue = this.queue.filter((t) => t.rootId !== rootId);
+    this.roots = this.roots.filter((r) => r !== root);
+    this.saveRoots();
+    const remove = () => {
+      root.index?.close();
+      root.index = undefined;
+      fs.rmSync(path.join(this.options.baseDir, rootId), { recursive: true, force: true });
+    };
+    if (root.state === RecordIndexRootState.UPDATING) {
+      // 更新中のルートは、中断が完了してから削除する
+      root.cancel = true;
+      void this.running?.finally(remove);
+    } else {
+      remove();
+    }
+    this.emitStatus();
+  }
+
+  setRootOptions(rootId: string, options: RecordIndexRootOptions): void {
+    const root = this.findRoot(rootId);
+    if (!root || !this.writable) {
+      return;
+    }
+    root.config = { ...root.config, options };
+    this.saveRoots();
+    this.emitStatus();
+  }
+
+  /** 手動の再スキャン (完全スキャン) */
+  rescan(rootId: string): void {
+    this.enqueue({ rootId, full: true, auto: false });
+  }
+
+  /**
+   * 自動更新を予約する (起動後・前例タブの表示)。
+   * 前回の完全スキャンから一定の間隔が経っていれば完全スキャンにする。
+   * @param minIntervalMs 前回のスキャンからこの時間が経っていないルートは更新しない
+   */
+  scheduleAutoUpdates(minIntervalMs = 0): void {
+    const now = (this.options.now ?? Date.now)();
+    const fullInterval = this.options.fullScanIntervalMs ?? DEFAULT_FULL_SCAN_INTERVAL_MS;
+    for (const root of this.roots) {
+      if (!root.config.options.autoUpdate || !root.index) {
+        continue;
+      }
+      const manifest = root.index.manifest;
+      if (manifest.lastScanTime !== undefined && now - manifest.lastScanTime < minIntervalMs) {
+        continue;
+      }
+      const full =
+        manifest.lastFullScanTime === undefined || now - manifest.lastFullScanTime >= fullInterval;
+      this.enqueue({ rootId: root.config.id, full, auto: true });
+    }
+  }
+
+  /** ShogiHome 自身が棋譜ファイルを書き込んだことの通知 */
+  notifySaved(absPath: string): void {
+    for (const root of this.roots) {
+      if (!isInside(absPath, root.config.realPath) && !isInside(absPath, root.config.path)) {
+        continue;
+      }
+      const base = isInside(absPath, root.config.realPath)
+        ? root.config.realPath
+        : root.config.path;
+      const relPath = path.relative(base, absPath).split(path.sep).join("/");
+      this.enqueue({
+        rootId: root.config.id,
+        full: false,
+        auto: false,
+        forceFiles: new Set([relPath]),
+      });
+    }
+  }
+
+  /**
+   * ShogiHome 自身がディレクトリに多くの棋譜ファイルを書き込んだことの通知 (一括変換)。
+   * そのディレクトリを含むルート (またはそのディレクトリの内側のルート) を完全スキャンする。
+   */
+  notifyDirectoryWritten(absDir: string): void {
+    for (const root of this.roots) {
+      const affected = [root.config.realPath, root.config.path].some(
+        (rootPath) =>
+          normalizeForCompare(rootPath) === normalizeForCompare(absDir) ||
+          isInside(absDir, rootPath) ||
+          isInside(rootPath, absDir),
+      );
+      if (affected) {
+        this.enqueue({ rootId: root.config.id, full: true, auto: false });
+      }
+    }
+  }
+
+  /** エンジンを使っているかどうか。使っている間は自動更新を一時停止し、手動の更新は 1 並列にする。 */
+  setEngineBusy(busy: boolean): void {
+    this.engineBusy = busy;
+    if (!busy) {
+      this.run();
+    }
+    this.emitStatus();
+  }
+
+  /** 実行中のタスク (エンジンを使い始めたときに自動更新を中断するため) */
+  private runningTask?: Task;
+
+  private enqueue(task: Task): void {
+    if (!this.writable || this.closed) {
+      return;
+    }
+    const root = this.findRoot(task.rootId);
+    if (!root) {
+      return;
+    }
+    // 同じルートの順番待ちのタスクとまとめる
+    const existing = this.queue.find((t) => t.rootId === task.rootId);
+    if (existing) {
+      existing.full = existing.full || task.full;
+      existing.auto = existing.auto && task.auto;
+      if (existing.forceFiles || task.forceFiles) {
+        existing.forceFiles = new Set([...(existing.forceFiles || []), ...(task.forceFiles || [])]);
+      }
+    } else {
+      this.queue.push(task);
+    }
+    if (root.state === RecordIndexRootState.IDLE) {
+      root.state = RecordIndexRootState.WAITING;
+    }
+    this.emitStatus();
+    this.run();
+  }
+
+  /** 順番待ちのタスクを 1 つずつ実行する。 */
+  private run(): void {
+    if (this.running || this.closed) {
+      return;
+    }
+    const i = this.queue.findIndex((t) => !(t.auto && this.engineBusy));
+    if (i < 0) {
+      return;
+    }
+    const task = this.queue.splice(i, 1)[0];
+    this.runningTask = task;
+    this.running = this.runTask(task).finally(() => {
+      this.running = undefined;
+      this.runningTask = undefined;
+      this.run();
+    });
+  }
+
+  /** 実行中と順番待ちのタスクがすべて終わるまで待つ (テスト用)。 */
+  async waitForIdle(): Promise<void> {
+    while (this.running) {
+      await this.running;
+    }
+  }
+
+  private async runTask(task: Task): Promise<void> {
+    const root = this.findRoot(task.rootId);
+    if (!root || !root.index) {
+      return;
+    }
+    root.state = RecordIndexRootState.UPDATING;
+    root.cancel = false;
+    root.progress = undefined;
+    this.emitStatus();
+    let lastEmit = 0;
+    const now = this.options.now ?? Date.now;
+    const index = root.index;
+    try {
+      const result = await updateRoot({
+        rootPath: root.config.path,
+        index,
+        indexer: this.options.createIndexer(root.config.path),
+        // エンジンを使っている間は 1 並列にする (実行中に使い始めた場合も反映する)
+        concurrency: () => (this.engineBusy ? 1 : this.options.concurrency),
+        extensions: SUPPORTED_EXTENSIONS,
+        quick: !task.full,
+        forceFiles: task.forceFiles,
+        parserVersion: this.options.versions.parserVersion,
+        zobristVersion: this.options.versions.zobristVersion,
+        sortEntries: this.options.sortEntries,
+        // 自動更新はエンジンを使い始めたら中断し、順番待ちに戻す (書き出し済みの分から再開できる)
+        isCanceled: () => root.cancel || this.closed || (task.auto && this.engineBusy),
+        onProgress: (progress) => {
+          root.progress = progress;
+          if (now() - lastEmit >= 500) {
+            lastEmit = now();
+            this.emitStatus();
+          }
+        },
+        now,
+      });
+      root.state = RecordIndexRootState.IDLE;
+      root.rebuilding = false;
+      this.log(
+        "info",
+        `record index: updated ${root.config.path}: added=${result.added} removed=${result.removed} errors=${result.errors}`,
+      );
+    } catch (e) {
+      if (e instanceof RootUnavailableError) {
+        root.state = RecordIndexRootState.UNAVAILABLE;
+      } else if (e instanceof ScanCanceledError) {
+        root.state = RecordIndexRootState.IDLE;
+        if (task.auto && this.engineBusy && !root.cancel && !this.closed) {
+          this.queue.unshift(task);
+          root.state = RecordIndexRootState.WAITING;
+        }
+      } else {
+        root.state = RecordIndexRootState.IDLE;
+        this.log("error", `record index: failed to update ${root.config.path}: ${e}`);
+      }
+    } finally {
+      root.progress = undefined;
+      // セグメントを統合する (エンジンを使っている間は行わない)
+      try {
+        for (let i = 0; i < MAX_COMPACTIONS_PER_TASK; i++) {
+          if (this.engineBusy || this.closed || root.cancel) {
+            break;
+          }
+          if (!index.compact(this.options.versions.zobristVersion, this.options.sortEntries)) {
+            break;
+          }
+        }
+      } catch (e) {
+        this.log("warn", `record index: failed to compact segments: ${e}`);
+      }
+      try {
+        index.collectGarbage();
+      } catch (e) {
+        this.log("warn", `record index: failed to collect garbage: ${e}`);
+      }
+      this.emitStatus();
+    }
+  }
+
+  /**
+   * 局面を検索する。同じ owner (前例タブ) の前の検索は中断して破棄する。
+   * @returns 中断された場合は undefined
+   */
+  async search(owner: string, sfen: string): Promise<PrecedentSearchSummary | undefined | Error> {
+    this.cancelSearch(owner);
+    const hash = this.options.hashSFEN(sfen);
+    if (hash instanceof Error) {
+      return hash;
+    }
+    const id = this.nextSearchId++;
+    if (!this.writable) {
+      // 書き込み側のアプリが行ったルートの追加・削除と、インデクスの更新を反映する
+      this.loadRoots();
+      for (const root of this.roots) {
+        root.index?.reloadIfUpdated();
+      }
+    }
+    const roots = this.roots
+      .filter((r) => r.index)
+      .map((r) => ({ config: r.config, snapshot: r.index!.acquireSnapshot() }));
+    const entry: Session = { id, owner, sfen, roots, canceled: false };
+    this.sessions.set(id, entry);
+    this.ownerSessions.set(owner, id);
+    try {
+      const session = await searchAsync(
+        roots.map((root, rootNo) => ({ rootNo, index: root.snapshot })),
+        hash,
+        () => entry.canceled || this.closed,
+      );
+      entry.session = session;
+      const summary = session.summary;
+      return {
+        searchId: id,
+        total: summary.total,
+        blackWin: summary.blackWin,
+        whiteWin: summary.whiteWin,
+        draw: summary.draw,
+        unknown: summary.unknown,
+        nextMoves: mergeEndings(summary.nextMoves),
+      };
+    } catch (e) {
+      this.deleteSession(id);
+      if (e instanceof SearchCanceledError) {
+        return undefined;
+      }
+      throw e;
+    }
+  }
+
+  getPage(searchId: number, offset: number, limit: number): PrecedentItem[] {
+    const entry = this.sessions.get(searchId);
+    if (!entry || !entry.session) {
+      return [];
+    }
+    return entry.session.getPage(offset, limit).map((item, i) => ({
+      index: offset + i,
+      ply: item.ply,
+      result: item.result as number as PrecedentGameResult,
+      date: item.date === DATE_UNKNOWN ? undefined : item.date,
+      rootPath: entry.roots[item.rootNo].config.path,
+      relPath: item.relPath,
+      black: item.black,
+      white: item.white,
+      tournament: item.tournament,
+      startDatetime: item.startDatetime,
+    }));
+  }
+
+  /** 検索結果の位置から、棋譜ファイルのパスと手数を返す (前例ビューアで開くため)。 */
+  getLocation(searchId: number, index: number): PrecedentLocation | undefined {
+    const entry = this.sessions.get(searchId);
+    const item = entry?.session?.getPage(index, 1)[0];
+    if (!entry || !item) {
+      return undefined;
+    }
+    return {
+      path: resolveRelPath(entry.roots[item.rootNo].config.path, item.relPath),
+      ply: item.ply,
+      sfen: entry.sfen,
+    };
+  }
+
+  /** owner (前例タブ) の検索を中断して破棄する。 */
+  cancelSearch(owner: string): void {
+    const id = this.ownerSessions.get(owner);
+    if (id !== undefined) {
+      this.deleteSession(id);
+    }
+  }
+
+  private deleteSession(id: number): void {
+    const entry = this.sessions.get(id);
+    if (!entry) {
+      return;
+    }
+    entry.canceled = true;
+    for (const root of entry.roots) {
+      root.snapshot.release();
+    }
+    this.sessions.delete(id);
+    if (this.ownerSessions.get(entry.owner) === id) {
+      this.ownerSessions.delete(entry.owner);
+    }
+  }
+
+  async close(): Promise<void> {
+    this.closed = true;
+    clearInterval(this.lockTimer);
+    for (const root of this.roots) {
+      root.cancel = true;
+    }
+    await this.running?.catch(() => undefined);
+    for (const root of this.roots) {
+      root.index?.close();
+      root.index = undefined;
+    }
+    for (const id of [...this.sessions.keys()]) {
+      this.deleteSession(id);
+    }
+    try {
+      this.releaseLock?.();
+    } catch {
+      // ロックが既に解放されている
+    }
+    this.releaseLock = undefined;
+  }
+}

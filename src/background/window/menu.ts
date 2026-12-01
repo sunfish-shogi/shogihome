@@ -118,6 +118,15 @@ function createMenuTemplate(window: BrowserWindow) {
         ),
         { type: "separator" },
         menuItem(t.batchConversion, MenuEvent.BATCH_CONVERSION, [AppState.NORMAL]),
+        {
+          label: t.recordDatabase,
+          submenu: [
+            menuItem(t.manageRecordDatabaseFolders, MenuEvent.RECORD_INDEX_DIALOG, [
+              AppState.NORMAL,
+            ]),
+            menuItem(t.searchPrecedents, MenuEvent.SEARCH_PRECEDENTS, null),
+          ],
+        },
         menuItem(t.share, MenuEvent.SHARE, [AppState.NORMAL]),
         menuItem(
           t.exportPositionDiagram,

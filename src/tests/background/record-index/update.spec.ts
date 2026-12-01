@@ -1,0 +1,425 @@
+import fs from "node:fs";
+import path from "node:path";
+import { InitialPositionSFEN } from "tsshogi";
+import { getRecordIndexWasmPath, getTempPathForTesting } from "@/background/proc/env.js";
+import { RecordIndexWasm } from "@/background/record-index/wasm.js";
+import { RootIndex } from "@/background/record-index/root.js";
+import {
+  indexFile,
+  resolveRelPath,
+  SUPPORTED_EXTENSIONS,
+} from "@/background/record-index/indexer.js";
+import { updateRoot, UpdateOptions } from "@/background/record-index/update.js";
+import { search } from "@/background/record-index/search.js";
+import { ScanCanceledError, RootUnavailableError } from "@/background/record-index/scan.js";
+import { listManifestGenerations, ManifestVersions } from "@/background/record-index/manifest.js";
+
+const wasm = new RecordIndexWasm(getRecordIndexWasmPath());
+const versions: ManifestVersions = {
+  zobristVersion: wasm.zobristVersion,
+  parserVersion: wasm.parserVersion,
+  textDecodingRule: "autoDetect",
+};
+
+let testNo = 0;
+function newDirs() {
+  testNo++;
+  const base = path.join(getTempPathForTesting(), "record-index/update", `${testNo}`);
+  const root = path.join(base, "root");
+  const index = path.join(base, "index");
+  fs.mkdirSync(root, { recursive: true });
+  return { root, index };
+}
+
+const OPENINGS = ["７六歩(77)", "２六歩(27)", "５六歩(57)", "１六歩(17)"];
+const REPLIES = ["３四歩(33)", "８四歩(83)", "５四歩(53)"];
+
+/** 2 手の棋譜 (先手の初手と後手の応手) */
+function kif(opening: number, reply: number, black = "先手", date = "2024/05/01"): string {
+  return [
+    `開始日時：${date}`,
+    `先手：${black}`,
+    "後手：後手",
+    `   1 ${OPENINGS[opening]}`,
+    `   2 ${REPLIES[reply]}`,
+    "   3 投了",
+    "",
+  ].join("\n");
+}
+
+let mtimeCounter = 0;
+function writeFile(root: string, relPath: string, content: string) {
+  const file = resolveRelPath(root, relPath);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content);
+  // mtime を確実に変える
+  mtimeCounter++;
+  const t = new Date(Date.UTC(2020, 0, 1) + mtimeCounter * 1000);
+  fs.utimesSync(file, t, t);
+}
+
+function touchDir(root: string, relDir: string) {
+  mtimeCounter++;
+  const t = new Date(Date.UTC(2020, 0, 1) + mtimeCounter * 1000);
+  fs.utimesSync(resolveRelPath(root, relDir), t, t);
+}
+
+function options(root: string, index: RootIndex, extra?: Partial<UpdateOptions>): UpdateOptions {
+  return {
+    rootPath: root,
+    index,
+    indexer: (relPath) => indexFile(wasm, resolveRelPath(root, relPath), { autoDetect: true }),
+    concurrency: 3,
+    extensions: SUPPORTED_EXTENSIONS,
+    quick: false,
+    parserVersion: versions.parserVersion,
+    zobristVersion: versions.zobristVersion,
+    sortEntries: (data) => wasm.sortEntries(data),
+    ...extra,
+  };
+}
+
+function hashOf(sfen: string): bigint {
+  return wasm.hashSFEN(sfen) as bigint;
+}
+
+const AFTER_7G7F = "lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w - 1";
+
+function searchPaths(index: RootIndex, sfen: string): string[] {
+  const session = search([{ rootNo: 0, index }], hashOf(sfen));
+  return session
+    .getPage(0, session.total)
+    .map((item) => item.relPath)
+    .sort();
+}
+
+function indexedPaths(index: RootIndex): string[] {
+  return Array.from(index.files())
+    .filter((f) => f.gameId !== undefined)
+    .map((f) => f.relPath);
+}
+
+describe("record-index/update", () => {
+  it("create and update", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif(0, 0));
+    writeFile(dirs.root, "b.kifu", kif(1, 1));
+    writeFile(dirs.root, "sub/c.kif", kif(0, 1, "C", "2023年1月2日"));
+    writeFile(dirs.root, "sub/deep/d.kif", kif(2, 2));
+    writeFile(dirs.root, "sub-x/e.kif", kif(0, 2));
+    writeFile(dirs.root, "broken.kif", "   1 ７六歩(78)\n");
+    writeFile(dirs.root, "ignored.csa", "PI\n+\n+7776FU\n");
+    writeFile(dirs.root, ".hidden/f.kif", kif(0, 0));
+    const { index, reset } = RootIndex.open(dirs.index, versions);
+    expect(reset).toBe(false);
+    try {
+      const result = await updateRoot(options(dirs.root, index, { batchSize: 2 }));
+      expect(result).toEqual({ added: 5, removed: 0, errors: 1 });
+      expect(index.gameCount).toBe(5);
+      expect(index.manifest.segments.length).toBe(3);
+      expect(index.manifest.errors.map((e) => e.relPath)).toEqual(["broken.kif"]);
+      // 相対パスの順 (ディレクトリ → ファイル名)
+      expect(indexedPaths(index)).toEqual([
+        "a.kif",
+        "b.kifu",
+        "sub/c.kif",
+        "sub/deep/d.kif",
+        "sub-x/e.kif",
+      ]);
+      expect(searchPaths(index, InitialPositionSFEN.STANDARD)).toEqual([
+        "a.kif",
+        "b.kifu",
+        "sub-x/e.kif",
+        "sub/c.kif",
+        "sub/deep/d.kif",
+      ]);
+      expect(searchPaths(index, AFTER_7G7F)).toEqual(["a.kif", "sub-x/e.kif", "sub/c.kif"]);
+
+      // 集計と並べ替え
+      const session = search([{ rootNo: 0, index }], hashOf(AFTER_7G7F));
+      expect(session.summary.total).toBe(3);
+      // 先手番で投了しているため後手の勝ち
+      expect(session.summary.whiteWin).toBe(3);
+      expect(session.summary.blackWin).toBe(0);
+      expect(session.summary.nextMoves.map((s) => s.count)).toEqual([1, 1, 1]);
+      const page = session.getPage(0, 10);
+      // 日付の新しい順 (sub/c.kif は 2023 年)
+      expect(page[page.length - 1].relPath).toBe("sub/c.kif");
+      expect(page[page.length - 1].black).toBe("C");
+      expect(page[0].ply).toBe(1);
+
+      // 変更: 追加・削除・内容の変更・ディレクトリの削除
+      writeFile(dirs.root, "sub/g.kif", kif(0, 0));
+      fs.unlinkSync(resolveRelPath(dirs.root, "b.kifu"));
+      writeFile(dirs.root, "a.kif", kif(3, 0));
+      fs.rmSync(resolveRelPath(dirs.root, "sub/deep"), { recursive: true });
+      touchDir(dirs.root, "");
+      touchDir(dirs.root, "sub");
+      const result2 = await updateRoot(options(dirs.root, index, { quick: true }));
+      expect(result2).toEqual({ added: 2, removed: 3, errors: 0 });
+      expect(indexedPaths(index)).toEqual(["a.kif", "sub/c.kif", "sub/g.kif", "sub-x/e.kif"]);
+      expect(searchPaths(index, AFTER_7G7F)).toEqual(["sub-x/e.kif", "sub/c.kif", "sub/g.kif"]);
+      // 読み込みに失敗したファイルは、変わっていなければ読み直さない
+      expect(index.manifest.errors.map((e) => e.relPath)).toEqual(["broken.kif"]);
+
+      // 変化なし
+      const result3 = await updateRoot(options(dirs.root, index, { quick: true }));
+      expect(result3).toEqual({ added: 0, removed: 0, errors: 0 });
+      // パーサーのバージョンが上がったら、読み込みに失敗したファイルだけを読み直す
+      const result4 = await updateRoot(
+        options(dirs.root, index, { parserVersion: versions.parserVersion + 1 }),
+      );
+      expect(result4).toEqual({ added: 0, removed: 0, errors: 1 });
+    } finally {
+      index.close();
+    }
+
+    // 開き直しても同じ内容
+    const reopened = RootIndex.open(dirs.index, versions);
+    try {
+      expect(reopened.reset).toBe(false);
+      expect(indexedPaths(reopened.index)).toEqual([
+        "a.kif",
+        "sub/c.kif",
+        "sub/g.kif",
+        "sub-x/e.kif",
+      ]);
+    } finally {
+      reopened.index.close();
+    }
+
+    // 文字コードの設定が変わったら作り直す
+    const changed = RootIndex.open(dirs.index, { ...versions, textDecodingRule: "strict" });
+    try {
+      expect(changed.reset).toBe(true);
+      expect(changed.index.gameCount).toBe(0);
+    } finally {
+      changed.index.close();
+    }
+  });
+
+  it("quick scan skips unchanged directories", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "sub/a.kif", kif(0, 0));
+    const { index } = RootIndex.open(dirs.index, versions);
+    try {
+      const dirTime = new Date(Date.UTC(2021, 0, 1));
+      fs.utimesSync(resolveRelPath(dirs.root, "sub"), dirTime, dirTime);
+      await updateRoot(options(dirs.root, index));
+      // 内容だけを書き換える (ディレクトリの mtime は変えない)
+      writeFile(dirs.root, "sub/a.kif", kif(1, 0));
+      fs.utimesSync(resolveRelPath(dirs.root, "sub"), dirTime, dirTime);
+      const quick = await updateRoot(options(dirs.root, index, { quick: true }));
+      expect(quick).toEqual({ added: 0, removed: 0, errors: 0 });
+      // 完全スキャンでは検出する
+      const full = await updateRoot(options(dirs.root, index));
+      expect(full).toEqual({ added: 1, removed: 1, errors: 0 });
+      expect(index.manifest.lastFullScanTime).toBeDefined();
+    } finally {
+      index.close();
+    }
+  });
+
+  it("batch size is enforced within a directory", async () => {
+    const dirs = newDirs();
+    for (let i = 0; i < 10; i++) {
+      writeFile(dirs.root, `f${i}.kif`, kif(i % 4, i % 3));
+    }
+    const { index } = RootIndex.open(dirs.index, versions);
+    try {
+      await updateRoot(options(dirs.root, index, { batchSize: 3 }));
+      expect(index.manifest.segments.map((s) => s.games)).toEqual([3, 3, 3, 1]);
+      expect(index.gameCount).toBe(10);
+    } finally {
+      index.close();
+    }
+  });
+
+  it("concurrency can change during an update", async () => {
+    const dirs = newDirs();
+    for (let i = 0; i < 12; i++) {
+      writeFile(dirs.root, `f${i}.kif`, kif(i % 4, i % 3));
+    }
+    const { index } = RootIndex.open(dirs.index, versions);
+    try {
+      let running = 0;
+      let maxRunningAfterChange = 0;
+      let concurrency = 4;
+      let indexed = 0;
+      await updateRoot(
+        options(dirs.root, index, {
+          concurrency: () => concurrency,
+          indexer: async (relPath) => {
+            running++;
+            if (indexed >= 4) {
+              maxRunningAfterChange = Math.max(maxRunningAfterChange, running);
+            }
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            indexed++;
+            if (indexed === 2) {
+              concurrency = 1;
+            }
+            running--;
+            return indexFile(wasm, resolveRelPath(dirs.root, relPath), { autoDetect: true });
+          },
+        }),
+      );
+      expect(index.gameCount).toBe(12);
+      expect(maxRunningAfterChange).toBe(1);
+    } finally {
+      index.close();
+    }
+  });
+
+  it("resume after cancel", async () => {
+    const dirs = newDirs();
+    for (let i = 0; i < 20; i++) {
+      writeFile(dirs.root, `d${i % 3}/f${i}.kif`, kif(i % 4, i % 3));
+    }
+    const { index } = RootIndex.open(dirs.index, versions);
+    try {
+      let indexed = 0;
+      await expect(
+        updateRoot(
+          options(dirs.root, index, {
+            batchSize: 4,
+            concurrency: 1,
+            indexer: async (relPath) => {
+              indexed++;
+              return indexFile(wasm, resolveRelPath(dirs.root, relPath), { autoDetect: true });
+            },
+            isCanceled: () => indexed >= 9,
+          }),
+        ),
+      ).rejects.toThrow(ScanCanceledError);
+      const partial = index.gameCount;
+      expect(partial).toBeGreaterThan(0);
+      expect(partial).toBeLessThan(20);
+      // 中断した時点ではディレクトリの表を更新しないため、簡易スキャンでも残りを処理できる
+      const result = await updateRoot(options(dirs.root, index, { quick: true }));
+      expect(result.added).toBe(20 - partial);
+      expect(index.gameCount).toBe(20);
+      expect(new Set(indexedPaths(index)).size).toBe(20);
+    } finally {
+      index.close();
+    }
+  });
+
+  it("indexer exceptions are recorded as errors", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif(0, 0));
+    writeFile(dirs.root, "b.kif", kif(1, 0));
+    const { index } = RootIndex.open(dirs.index, versions);
+    try {
+      const result = await updateRoot(
+        options(dirs.root, index, {
+          indexer: async (relPath) => {
+            if (relPath === "a.kif") {
+              throw new Error("worker crashed");
+            }
+            return indexFile(wasm, resolveRelPath(dirs.root, relPath), { autoDetect: true });
+          },
+        }),
+      );
+      expect(result).toEqual({ added: 1, removed: 0, errors: 1 });
+      expect(index.manifest.errors).toEqual([
+        expect.objectContaining({ relPath: "a.kif", message: "worker crashed" }),
+      ]);
+    } finally {
+      index.close();
+    }
+  });
+
+  it("file size limit", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif(0, 0));
+    const result = await indexFile(wasm, resolveRelPath(dirs.root, "a.kif"), {
+      autoDetect: true,
+      maxFileSize: 10,
+    });
+    expect(result).toBeInstanceOf(Error);
+  });
+
+  it("unavailable root", async () => {
+    const dirs = newDirs();
+    const { index } = RootIndex.open(dirs.index, versions);
+    try {
+      await expect(updateRoot(options(path.join(dirs.root, "not-exists"), index))).rejects.toThrow(
+        RootUnavailableError,
+      );
+    } finally {
+      index.close();
+    }
+  });
+
+  it("compaction", async () => {
+    const dirs = newDirs();
+    for (let i = 0; i < 12; i++) {
+      writeFile(dirs.root, `d${i % 3}/f${i}.kif`, kif(i % 4, i % 3));
+    }
+    const { index } = RootIndex.open(dirs.index, versions);
+    try {
+      // 1 局ずつセグメントを書いて、セグメントを増やす
+      await updateRoot(options(dirs.root, index, { batchSize: 1 }));
+      expect(index.manifest.segments.length).toBe(12);
+      const before = searchPaths(index, InitialPositionSFEN.STANDARD);
+      const sort = (data: Uint8Array) => wasm.sortEntries(data);
+      // 上限を超えたので、小さいものから統合する
+      expect(index.compact(versions.zobristVersion, sort)).toBe(true);
+      expect(index.manifest.segments.length).toBeLessThanOrEqual(8);
+      while (index.compact(versions.zobristVersion, sort)) {
+        // 不要になるまで統合する
+      }
+      expect(searchPaths(index, InitialPositionSFEN.STANDARD)).toEqual(before);
+      expect(searchPaths(index, AFTER_7G7F)).toHaveLength(3);
+      expect(index.gameCount).toBe(12);
+
+      // 削除したファイルの棋譜は、統合で取り除かれ、無効な gameId の一覧からも消える
+      for (let i = 0; i < 12; i += 2) {
+        fs.unlinkSync(resolveRelPath(dirs.root, `d${i % 3}/f${i}.kif`));
+      }
+      await updateRoot(options(dirs.root, index));
+      expect(index.manifest.deletedGameIds.length).toBe(6);
+      while (index.compact(versions.zobristVersion, sort)) {
+        // 不要になるまで統合する
+      }
+      expect(index.manifest.deletedGameIds).toEqual([]);
+      expect(index.gameCount).toBe(6);
+      expect(searchPaths(index, InitialPositionSFEN.STANDARD)).toHaveLength(6);
+      // 統合した後も、突き合わせで変化なしと判定される
+      expect(await updateRoot(options(dirs.root, index))).toEqual({
+        added: 0,
+        removed: 0,
+        errors: 0,
+      });
+    } finally {
+      index.close();
+    }
+  });
+
+  it("garbage collection", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif(0, 0));
+    const { index } = RootIndex.open(dirs.index, versions);
+    try {
+      for (let i = 0; i < 3; i++) {
+        writeFile(dirs.root, "a.kif", kif(i, 0));
+        await updateRoot(options(dirs.root, index));
+      }
+      const generation = index.manifest.generation;
+      expect(listManifestGenerations(dirs.index).length).toBeGreaterThan(2);
+      // 猶予の間は削除しない
+      index.collectGarbage(60_000);
+      expect(listManifestGenerations(dirs.index).length).toBeGreaterThan(2);
+      index.collectGarbage(0);
+      expect(listManifestGenerations(dirs.index)).toEqual([generation, generation - 1]);
+      const segments = fs.readdirSync(dirs.index).filter((name) => name.endsWith(".idx"));
+      const referenced = new Set(index.manifest.segments.map((s) => s.name));
+      // 現在と直前の世代が参照しないセグメントは削除される
+      expect(segments.filter((s) => !referenced.has(s)).length).toBeLessThanOrEqual(1);
+      expect(searchPaths(index, InitialPositionSFEN.STANDARD)).toEqual(["a.kif"]);
+    } finally {
+      index.close();
+    }
+  });
+});

@@ -7,6 +7,8 @@ export enum MenuEvent {
   HISTORY = "history",
   LOAD_REMOTE_RECORD = "loadRemoteRecord",
   BATCH_CONVERSION = "batchConversion",
+  RECORD_INDEX_DIALOG = "recordIndexDialog",
+  SEARCH_PRECEDENTS = "searchPrecedents",
   SHARE = "share",
   EXPORT_POSITION_IMAGE = "exportPositionImage",
   COPY_RECORD = "copyRecord",

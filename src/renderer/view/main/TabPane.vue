@@ -57,6 +57,11 @@
           class="full tab-content"
           :size="contentSize"
         />
+        <PrecedentsView
+          v-if="activeTab === Tab.PRECEDENTS"
+          class="full tab-content"
+          :size="contentSize"
+        />
       </div>
     </div>
   </div>
@@ -73,6 +78,7 @@ import EngineAnalytics from "@/renderer/view/tab/EngineAnalytics.vue";
 import EvaluationChart from "@/renderer/view/tab/EvaluationChart.vue";
 import RecordInfo from "@/renderer/view/tab/RecordInfo.vue";
 import MonitorView from "@/renderer/view/monitor/MonitorView.vue";
+import PrecedentsView from "@/renderer/view/tab/PrecedentsView.vue";
 import { RectSize } from "@/common/assets/geometry.js";
 import Icon from "@/renderer/view/primitive/Icon.vue";
 import { Tab } from "@/common/settings/app";
@@ -138,6 +144,10 @@ const tabs = {
   [Tab.MONITOR]: {
     title: t.monitor,
     icon: IconType.MONITOR,
+  },
+  [Tab.PRECEDENTS]: {
+    title: t.precedents,
+    icon: IconType.HISTORY,
   },
   [Tab.INVISIBLE]: {
     title: t.hideTabView,

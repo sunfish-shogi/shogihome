@@ -1,0 +1,13 @@
+[package]
+name = "shogihome-record-index"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+description = "Record (kifu) index for ShogiHome's precedent search, compiled to WebAssembly"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+shogihome-shogi = { path = "../shogi" }

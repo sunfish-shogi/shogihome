@@ -1,0 +1,340 @@
+// ルートのインデクスの更新 (初回の作成と差分更新)。
+// スキャンした実ファイルとインデクスを突き合わせ、追加・変更されたファイルを読み込んでセグメントを書き、
+// 削除・変更されたファイルの gameId を無効にする。仕様は specs/record-index.md の「ファイルの増減の扱い」。
+
+import { ManifestError } from "./manifest.js";
+import { baseOf, compareDirs, comparePaths, compareStrings, dirOf } from "./paths.js";
+import { IndexedFile, RootIndex } from "./root.js";
+import { ScannedDirectory, ScannedFile, scanRoot, ScanCanceledError } from "./scan.js";
+import { SegmentBuilder } from "./segment.js";
+import { IndexedGame } from "./wasm.js";
+
+/** 1 つのセグメントに入れる棋譜の数の上限 (この数ごとにセグメントを書いてマニフェストに反映する) */
+export const DEFAULT_BATCH_SIZE = 10000;
+
+/** ファイルを読み込んでインデクスに入れる情報を返す。読み込めない場合は Error を返す。 */
+export type FileIndexer = (relPath: string) => Promise<IndexedGame | Error>;
+
+export type UpdateOptions = {
+  rootPath: string;
+  index: RootIndex;
+  indexer: FileIndexer;
+  /** 同時に読み込むファイルの数 */
+  /** 同時に読み込むファイルの数。関数の場合は更新の途中でも変えられる (エンジンを使い始めた場合など) */
+  concurrency: number | (() => number);
+  extensions: string[];
+  /** 簡易スキャン (前回からディレクトリの mtime が変わっていないディレクトリを列挙しない) */
+  quick: boolean;
+  /**
+   * 大きさと mtime が変わっていなくても読み直すファイル (保存時の通知)。
+   * 短い間隔で上書きすると、大きさが同じで mtime も変わらない場合があるため。
+   * これらのファイルのディレクトリは、簡易スキャンでも列挙する。
+   */
+  forceFiles?: Set<string>;
+  parserVersion: number;
+  zobristVersion: number;
+  sortEntries: (data: Uint8Array) => void;
+  batchSize?: number;
+  isCanceled?: () => boolean;
+  onProgress?: (progress: UpdateProgress) => void;
+  now?: () => number;
+};
+
+export type UpdateProgress = {
+  scannedDirectories: number;
+  indexedFiles: number;
+  pendingFiles: number;
+};
+
+export type UpdateResult = {
+  added: number;
+  removed: number;
+  errors: number;
+};
+
+type Pending = {
+  files: ScannedFile[];
+  deletedGameIds: number[];
+};
+
+/** インデクス側のファイルを、ディレクトリごとにまとめて読む。 */
+class IndexedFileGroups {
+  private next: IndexedFile | undefined;
+
+  constructor(private it: Generator<IndexedFile>) {
+    this.next = it.next().value || undefined;
+  }
+
+  /** 先頭のグループのディレクトリ (無ければ undefined) */
+  peekDir(): string | undefined {
+    return this.next && dirOf(this.next.relPath);
+  }
+
+  /** 先頭のディレクトリのファイルをすべて取り出す。 */
+  takeGroup(): IndexedFile[] {
+    const dir = this.peekDir();
+    const group: IndexedFile[] = [];
+    while (this.next && dirOf(this.next.relPath) === dir) {
+      group.push(this.next);
+      this.next = this.it.next().value || undefined;
+    }
+    return group;
+  }
+}
+
+export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> {
+  const { index } = options;
+  const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
+  const now = options.now ?? Date.now;
+  const result: UpdateResult = { added: 0, removed: 0, errors: 0 };
+  const errors: ManifestError[] = [];
+  const directories: Record<string, string> = {};
+  let pending: Pending = { files: [], deletedGameIds: [] };
+  let scannedDirectories = 0;
+  let indexedFiles = 0;
+
+  const progress = () => {
+    options.onProgress?.({
+      scannedDirectories,
+      indexedFiles,
+      pendingFiles: pending.files.length,
+    });
+  };
+
+  const remove = (file: IndexedFile) => {
+    if (file.gameId !== undefined) {
+      pending.deletedGameIds.push(file.gameId);
+      result.removed++;
+    }
+  };
+
+  /** 保留しているファイルを読み込み、セグメントを書いてマニフェストに反映する。 */
+  const flush = async (final: boolean) => {
+    const batch = pending;
+    pending = { files: [], deletedGameIds: [] };
+    const builder = new SegmentBuilder();
+    let nextGameId = index.manifest.nextGameId;
+    let cursor = 0;
+    const batchErrors: { file: ScannedFile; message: string }[] = [];
+    const concurrency = () =>
+      Math.max(
+        1,
+        typeof options.concurrency === "function" ? options.concurrency() : options.concurrency,
+      );
+    const maxWorkers = Math.max(
+      1,
+      typeof options.concurrency === "function"
+        ? Math.max(options.concurrency(), 4)
+        : options.concurrency,
+    );
+    const worker = async (workerIndex: number) => {
+      while (cursor < batch.files.length) {
+        if (options.isCanceled?.()) {
+          return;
+        }
+        // 同時に読み込む数が減った場合は、超えた分のワーカーは待つ
+        if (workerIndex >= concurrency()) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          continue;
+        }
+        const file = batch.files[cursor++];
+        let game: IndexedGame | Error;
+        try {
+          game = await options.indexer(file.relPath);
+        } catch (e) {
+          game = e instanceof Error ? e : new Error(String(e));
+        }
+        if (game instanceof Error) {
+          batchErrors.push({ file, message: game.message });
+        } else {
+          builder.addGame(
+            {
+              gameId: nextGameId++,
+              relPath: file.relPath,
+              size: file.size,
+              mtimeNs: file.mtimeNs,
+              result: game.result,
+              date: game.date,
+              black: game.black,
+              white: game.white,
+              tournament: game.tournament,
+              startDatetime: game.startDatetime,
+            },
+            game,
+          );
+          result.added++;
+        }
+        indexedFiles++;
+        progress();
+      }
+    };
+    await Promise.all(Array.from({ length: maxWorkers }, (_, i) => worker(i)));
+    // エラーは相対パスの順に並べる必要があるため、バッチの分を並べ替えてから一覧に加える
+    // (バッチのファイルは相対パスの順に保留されている)
+    const order = new Map(batch.files.map((f, i) => [f.relPath, i]));
+    batchErrors.sort((a, b) => order.get(a.file.relPath)! - order.get(b.file.relPath)!);
+    for (const e of batchErrors) {
+      insertError(errors, e.file, e.message, options.parserVersion);
+      result.errors++;
+    }
+    const canceled = options.isCanceled?.() ?? false;
+    index.commit({
+      segment:
+        builder.gameCount > 0
+          ? {
+              data: builder.build(options.zobristVersion, options.sortEntries),
+              games: builder.gameCount,
+              entries: builder.size,
+            }
+          : undefined,
+      deletedGameIds: batch.deletedGameIds,
+      nextGameId,
+      // エラーとディレクトリの表は、スキャンが完了したときだけ置き換える
+      errors: final && !canceled ? errors : undefined,
+      directories: final && !canceled ? directories : undefined,
+      lastScanTime: final && !canceled ? now() : undefined,
+      lastFullScanTime: final && !canceled && !options.quick ? now() : undefined,
+    });
+    if (canceled) {
+      throw new ScanCanceledError();
+    }
+  };
+
+  // 1 つのディレクトリに多くのファイルがある場合も、上限に達するたびにセグメントを書き出す
+  const flushIfFull = async () => {
+    if (pending.files.length >= batchSize) {
+      await flush(false);
+    }
+  };
+
+  const groups = new IndexedFileGroups(index.files());
+  const handleDirectory = async (dir: ScannedDirectory) => {
+    directories[dir.relDir] = dir.mtimeNs.toString();
+    scannedDirectories++;
+    // 走査しなかったディレクトリ (削除されたディレクトリ) のファイルは削除する
+    while (groups.peekDir() !== undefined && compareDirs(groups.peekDir()!, dir.relDir) < 0) {
+      for (const file of groups.takeGroup()) {
+        remove(file);
+      }
+    }
+    const group = groups.peekDir() === dir.relDir ? dedupe(groups.takeGroup(), remove) : [];
+    if (dir.unchanged) {
+      for (const file of group) {
+        if (file.error) {
+          errors.push(file.error);
+        }
+      }
+      return;
+    }
+    let i = 0;
+    let j = 0;
+    while (i < group.length || j < dir.files.length) {
+      const indexed = group[i];
+      const scanned = dir.files[j];
+      const c =
+        !indexed || !scanned
+          ? indexed
+            ? -1
+            : 1
+          : compareStrings(baseOf(indexed.relPath), baseOf(scanned.relPath));
+      if (c < 0) {
+        remove(indexed);
+        i++;
+      } else if (c > 0) {
+        pending.files.push(scanned);
+        j++;
+        await flushIfFull();
+      } else {
+        const same =
+          indexed.size === scanned.size &&
+          indexed.mtimeNs === scanned.mtimeNs &&
+          !options.forceFiles?.has(scanned.relPath);
+        const retryError =
+          indexed.error !== undefined && indexed.error.parserVersion < options.parserVersion;
+        if (same && !retryError) {
+          if (indexed.error) {
+            errors.push(indexed.error);
+          }
+        } else {
+          remove(indexed);
+          pending.files.push(scanned);
+          await flushIfFull();
+        }
+        i++;
+        j++;
+      }
+    }
+    await flushIfFull();
+    progress();
+  };
+
+  try {
+    for await (const dir of scanRoot(options.rootPath, {
+      extensions: options.extensions,
+      previousDirectories: options.quick ? index.manifest.directories : undefined,
+      forceDirectories: new Set([...(options.forceFiles || [])].map(dirOf)),
+      isCanceled: options.isCanceled,
+    })) {
+      await handleDirectory(dir);
+    }
+  } catch (e) {
+    if (e instanceof ScanCanceledError) {
+      // 処理済みの分は反映しておく (次回の突き合わせで未処理のファイルだけを処理して再開できる)
+      await flush(false).catch(() => undefined);
+    }
+    throw e;
+  }
+  // 残りのファイルは削除されたもの
+  while (groups.peekDir() !== undefined) {
+    for (const file of groups.takeGroup()) {
+      remove(file);
+    }
+  }
+  await flush(true);
+  return result;
+}
+
+/**
+ * 同じ相対パスが複数ある場合 (途中で中断した更新の名残) は、最も新しい gameId の棋譜だけを残す。
+ * 古い棋譜は無効にし、読み込みエラーは捨てる。
+ */
+function dedupe(group: IndexedFile[], remove: (file: IndexedFile) => void): IndexedFile[] {
+  const result: IndexedFile[] = [];
+  for (const file of group) {
+    const last = result[result.length - 1];
+    if (!last || last.relPath !== file.relPath) {
+      result.push(file);
+      continue;
+    }
+    const keepNew =
+      last.gameId === undefined || (file.gameId !== undefined && file.gameId > last.gameId);
+    if (keepNew) {
+      remove(last);
+      result[result.length - 1] = file;
+    } else {
+      remove(file);
+    }
+  }
+  return result;
+}
+
+/** エラーの一覧に、相対パスの順を保って追加する。 */
+function insertError(
+  errors: ManifestError[],
+  file: ScannedFile,
+  message: string,
+  parserVersion: number,
+): void {
+  const error: ManifestError = {
+    relPath: file.relPath,
+    size: file.size.toString(),
+    mtimeNs: file.mtimeNs.toString(),
+    message,
+    parserVersion,
+  };
+  let i = errors.length;
+  while (i > 0 && comparePaths(errors[i - 1].relPath, file.relPath) > 0) {
+    i--;
+  }
+  errors.splice(i, 0, error);
+}

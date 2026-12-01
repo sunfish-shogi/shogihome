@@ -1009,4 +1009,43 @@ export const en: Texts = {
   settingsFileCorruptedMovedAndReset(path: string, backupPath: string): string {
     return `The settings file ${path} was corrupted and could not be loaded. The broken file was moved to ${backupPath}, and default settings will be used.`;
   },
+  recordDatabase: "Record Database",
+  manageRecordDatabaseFolders: "Manage Folders",
+  searchPrecedents: "Search Precedents",
+  precedents: "Precedents",
+  addFolder: "Add Folder",
+  rescan: "Rescan",
+  automaticUpdate: "Automatic Update",
+  upToDate: "Up to date",
+  updating: "Updating",
+  waitingForUpdate: "Waiting",
+  unavailable: "Unavailable",
+  pausedWhileEnginesRunning: "Paused while engines are running",
+  rebuildingForFormatUpdate: "Rebuilding for a format update",
+  diskUsage: "Disk usage",
+  lastUpdatedAt: "Last updated",
+  failedFiles: "Failed files",
+  unknownResult: "Unknown",
+  dateUnknown: "Date unknown",
+  endOfGame: "End of game",
+  noPrecedents: "No precedents.",
+  noRecordDatabaseFolders:
+    "No folders are registered. Register folders containing records to search for precedents of the current position.",
+  recordDatabaseIsReadOnly:
+    "Another ShogiHome is updating the record database. You can only view it here.",
+  folderAlreadyRegistered: "This folder is already registered.",
+  folderNotFound: "The folder was not found.",
+  precedentPositionNotFound: "The position was not found. The record may have been changed.",
+  precedentFileNotFound: "The record file was not found.",
+  areYouSureWantToRemoveRecordDatabaseFolder: (path: string) =>
+    `Are you sure you want to unregister the folder ${path}? Its index will be deleted (record files are not deleted).`,
+  folderIsInsideRegisteredFolder: (path: string) =>
+    `Cannot register because it is inside the registered folder ${path}.`,
+  folderContainsRegisteredFolders: (paths: string) =>
+    `It contains registered folders (${paths}). Do you want to unregister them and register this folder?`,
+  nGames: (n: number) => `${n} games`,
+  result: "Result",
+  recordDatabaseState: "Status",
+  numberOfGames: "Games",
+  failedFilesShort: "Failed",
 };

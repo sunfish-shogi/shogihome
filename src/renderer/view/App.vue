@@ -21,6 +21,7 @@
     <USIEngineManagementDialog v-if="store.appState === AppState.USI_ENGINES_DIALOG" />
     <RecordFileHistoryDialog v-if="store.appState === AppState.RECORD_FILE_HISTORY_DIALOG" />
     <BatchConversionDialog v-if="store.appState === AppState.BATCH_CONVERSION_DIALOG" />
+    <RecordIndexDialog v-if="store.appState === AppState.RECORD_INDEX_DIALOG" />
     <PositionImageExportDialog v-if="store.appState === AppState.EXPORT_POSITION_IMAGE_DIALOG" />
     <AppSettingsDialog v-if="store.isAppSettingsDialogVisible" />
     <PasteDialog v-if="store.appState === AppState.PASTE_DIALOG" />
@@ -129,6 +130,7 @@ import PVPreviewDialog from "./dialog/PVPreviewDialog.vue";
 import MobilePVPreviewDialog from "./dialog/MobilePVPreviewDialog.vue";
 import RecordFileHistoryDialog from "./dialog/RecordFileHistoryDialog.vue";
 import BatchConversionDialog from "./dialog/BatchConversionDialog.vue";
+import RecordIndexDialog from "./dialog/RecordIndexDialog.vue";
 import LaunchUSIEngineDialog from "./dialog/LaunchUSIEngineDialog.vue";
 import ConnectToCSAServerDialog from "./dialog/ConnectToCSAServerDialog.vue";
 import PositionEditingDialog from "./dialog/PositionEditingDialog.vue";

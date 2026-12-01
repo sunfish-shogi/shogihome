@@ -1019,4 +1019,44 @@ export const vi: Texts = {
   settingsFileCorruptedMovedAndReset(path: string, backupPath: string): string {
     return `Tệp cài đặt ${path} bị hỏng nên không thể tải. Tệp bị hỏng đã được chuyển đến ${backupPath} và cài đặt mặc định sẽ được sử dụng.`;
   },
+  recordDatabase: "棋譜データベース", // TODO: Translate
+  manageRecordDatabaseFolders: "フォルダの管理", // TODO: Translate
+  searchPrecedents: "前例を検索", // TODO: Translate
+  precedents: "前例", // TODO: Translate
+  addFolder: "フォルダを追加", // TODO: Translate
+  rescan: "再スキャン", // TODO: Translate
+  automaticUpdate: "自動更新", // TODO: Translate
+  upToDate: "最新", // TODO: Translate
+  updating: "更新中", // TODO: Translate
+  waitingForUpdate: "更新待ち", // TODO: Translate
+  unavailable: "利用不可", // TODO: Translate
+  pausedWhileEnginesRunning: "エンジンを使っているため一時停止しています", // TODO: Translate
+  rebuildingForFormatUpdate: "形式の更新のため作り直しています", // TODO: Translate
+  diskUsage: "ディスク使用量", // TODO: Translate
+  lastUpdatedAt: "最終更新", // TODO: Translate
+  failedFiles: "読み込みに失敗したファイル", // TODO: Translate
+  unknownResult: "不明", // TODO: Translate
+  dateUnknown: "日付不明", // TODO: Translate
+  endOfGame: "終局", // TODO: Translate
+  noPrecedents: "前例はありません。", // TODO: Translate
+  noRecordDatabaseFolders:
+    "フォルダが登録されていません。棋譜のあるフォルダを登録すると、現在の局面の前例を検索できます。", // TODO: Translate
+  recordDatabaseIsReadOnly:
+    "別の ShogiHome が棋譜データベースを更新しています。この画面では閲覧のみできます。", // TODO: Translate
+  folderAlreadyRegistered: "このフォルダは既に登録されています。", // TODO: Translate
+  folderNotFound: "フォルダが見つかりません。", // TODO: Translate
+  precedentPositionNotFound: "該当する局面が見つかりません。棋譜が変更された可能性があります。", // TODO: Translate
+  precedentFileNotFound: "棋譜ファイルが見つかりません。", // TODO: Translate
+  areYouSureWantToRemoveRecordDatabaseFolder: (path: string) =>
+    `フォルダ ${path} の登録を解除しますか？このフォルダのインデクスは削除されます (棋譜ファイルは削除されません)。`, // TODO: Translate
+  folderIsInsideRegisteredFolder: (path: string) =>
+    `登録済みのフォルダ ${path} の中にあるため登録できません。`, // TODO: Translate
+  folderContainsRegisteredFolders: (paths: string) =>
+    // TODO: Translate
+    `登録済みのフォルダ (${paths}) を含んでいます。それらの登録を解除して、このフォルダを登録しますか？`,
+  nGames: (n: number) => `${n}局`, // TODO: Translate
+  result: "結果", // TODO: Translate
+  recordDatabaseState: "状態", // TODO: Translate
+  numberOfGames: "局数", // TODO: Translate
+  failedFilesShort: "失敗", // TODO: Translate
 };

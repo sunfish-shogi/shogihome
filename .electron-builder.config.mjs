@@ -30,9 +30,9 @@ const config = {
     "!node_modules/**/*",
   ],
   extraResources: [
-    // 定跡の WebAssembly モジュールに含まれる Rust 標準ライブラリのライセンス表示
+    // WebAssembly モジュール (wasm/) に含まれる Rust 標準ライブラリのライセンス表示
     {
-      from: "wasm/book/licenses/rust-standard-library.html",
+      from: "wasm/licenses/rust-standard-library.html",
       to: "licenses/rust-standard-library.html",
     },
   ],

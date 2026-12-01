@@ -5,5 +5,10 @@
     "tsBuildInfoFile": "./dist/tsconfig.bg.tsbuildinfo",
     "rootDir": "./src"
   },
-  "include": ["src/background/index.ts", "src/background/usi/wasm/host.ts"]
+  "include": [
+    "src/background/index.ts",
+    "src/background/usi/wasm/host.ts",
+    "src/background/record-index/host.ts",
+    "src/background/record-index/worker.ts"
+  ]
 }

@@ -58,6 +58,9 @@ export interface Bridge {
   loadRemoteTextFile(url: string): Promise<string>;
   convertRecordFiles(json: string): Promise<string>;
   listRecordFiles(json: string): Promise<string>;
+  recordIndexCall(method: string, json: string): Promise<string>;
+  openPrecedent(searchId: number, index: number): Promise<void>;
+  onUpdateRecordIndexStatus(callback: (json: string) => void): void;
   showSelectSFENDialog(lastPath: string): Promise<string>;
   loadSFENFile(path: string): Promise<string[]>;
   onOpenRecord(callback: (path: string) => void): void;

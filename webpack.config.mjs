@@ -111,6 +111,44 @@ export default (env = {}) => {
       cache,
     },
     {
+      // 棋譜インデクスホストの utility プロセスのエントリ (src/background/record-index/host.ts)。
+      // background と同じく tsc の出力をまとめる。
+      name: "record-index-host",
+      mode: "production",
+      entry: "./dist/src/background/record-index/host.js",
+      target: "electron-main",
+      output: {
+        filename: "record-index-host.js",
+        path: import.meta.dirname + "/dist/packed",
+        module: true,
+      },
+      externals: ["electron"],
+      experiments: {
+        outputModule: true,
+        typescript: false,
+      },
+      optimization,
+      cache,
+    },
+    {
+      // 棋譜インデクスのワーカー (src/background/record-index/worker.ts)。worker_threads で起動する。
+      name: "record-index-worker",
+      mode: "production",
+      entry: "./dist/src/background/record-index/worker.js",
+      target: "node",
+      output: {
+        filename: "record-index-worker.js",
+        path: import.meta.dirname + "/dist/packed",
+        module: true,
+      },
+      experiments: {
+        outputModule: true,
+        typescript: false,
+      },
+      optimization,
+      cache,
+    },
+    {
       name: "preload",
       mode: "production",
       entry: "./src/renderer/ipc/preload.ts",

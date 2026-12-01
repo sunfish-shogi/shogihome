@@ -25,6 +25,8 @@ import {
   onCSAStart,
 } from "@/renderer/game/csa.js";
 import { useAppSettings } from "@/renderer/store/settings.js";
+import { useRecordIndexStore } from "@/renderer/store/record_index.js";
+import { Tab } from "@/common/settings/app.js";
 import { t } from "@/common/i18n/index.js";
 import { LogLevel } from "@/common/log.js";
 import { useErrorStore } from "@/renderer/store/error.js";
@@ -105,6 +107,13 @@ export function setup(): void {
         break;
       case MenuEvent.BATCH_CONVERSION:
         store.showBatchConversionDialog();
+        break;
+      case MenuEvent.RECORD_INDEX_DIALOG:
+        store.showRecordIndexDialog();
+        break;
+      case MenuEvent.SEARCH_PRECEDENTS:
+        // 前例タブを表示する (カスタムレイアウトでは前例の部品が表示されていれば検索する)
+        useAppSettings().updateAppSettings({ tab: Tab.PRECEDENTS });
         break;
       case MenuEvent.START_BATCH_ANALYSIS:
         store.showAnalysisDialog("batch");
@@ -339,6 +348,11 @@ export function setup(): void {
   // Settings
   bridge.onUpdateAppSettings((json: string) => {
     appSettings.updateAppSettings(JSON.parse(json));
+  });
+
+  // Record Index
+  bridge.onUpdateRecordIndexStatus((json: string) => {
+    useRecordIndexStore().updateStatus(JSON.parse(json));
   });
 
   // Record File

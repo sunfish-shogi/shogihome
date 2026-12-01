@@ -1008,4 +1008,43 @@ export const ja: Texts = {
   settingsFileCorruptedMovedAndReset(path: string, backupPath: string): string {
     return `設定ファイル ${path} が破損していたため読み込めませんでした。壊れたファイルは ${backupPath} に移動し、既定の設定を使用します。`;
   },
+  recordDatabase: "棋譜データベース",
+  manageRecordDatabaseFolders: "フォルダの管理",
+  searchPrecedents: "前例を検索",
+  precedents: "前例",
+  addFolder: "フォルダを追加",
+  rescan: "再スキャン",
+  automaticUpdate: "自動更新",
+  upToDate: "最新",
+  updating: "更新中",
+  waitingForUpdate: "更新待ち",
+  unavailable: "利用不可",
+  pausedWhileEnginesRunning: "エンジンを使っているため一時停止しています",
+  rebuildingForFormatUpdate: "形式の更新のため作り直しています",
+  diskUsage: "ディスク使用量",
+  lastUpdatedAt: "最終更新",
+  failedFiles: "読み込みに失敗したファイル",
+  unknownResult: "不明",
+  dateUnknown: "日付不明",
+  endOfGame: "終局",
+  noPrecedents: "前例はありません。",
+  noRecordDatabaseFolders:
+    "フォルダが登録されていません。棋譜のあるフォルダを登録すると、現在の局面の前例を検索できます。",
+  recordDatabaseIsReadOnly:
+    "別の ShogiHome が棋譜データベースを更新しています。この画面では閲覧のみできます。",
+  folderAlreadyRegistered: "このフォルダは既に登録されています。",
+  folderNotFound: "フォルダが見つかりません。",
+  precedentPositionNotFound: "該当する局面が見つかりません。棋譜が変更された可能性があります。",
+  precedentFileNotFound: "棋譜ファイルが見つかりません。",
+  areYouSureWantToRemoveRecordDatabaseFolder: (path: string) =>
+    `フォルダ ${path} の登録を解除しますか？このフォルダのインデクスは削除されます (棋譜ファイルは削除されません)。`,
+  folderIsInsideRegisteredFolder: (path: string) =>
+    `登録済みのフォルダ ${path} の中にあるため登録できません。`,
+  folderContainsRegisteredFolders: (paths: string) =>
+    `登録済みのフォルダ (${paths}) を含んでいます。それらの登録を解除して、このフォルダを登録しますか？`,
+  nGames: (n: number) => `${n}局`,
+  result: "結果",
+  recordDatabaseState: "状態",
+  numberOfGames: "局数",
+  failedFilesShort: "失敗",
 };
