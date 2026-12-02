@@ -97,6 +97,15 @@ async function statOrUndefined(file: string): Promise<fs.BigIntStats | undefined
   }
 }
 
+/** ファイルを stat する。存在しない場合は undefined、それ以外のエラーの場合は "failed" を返す。 */
+async function statFile(file: string): Promise<fs.BigIntStats | undefined | "failed"> {
+  try {
+    return await fs.promises.stat(file, { bigint: true });
+  } catch (e) {
+    return isNotFoundError(e) ? undefined : "failed";
+  }
+}
+
 /**
  * ディレクトリを深さ優先 (行きがけ順・名前順) にたどる。
  * この順序は paths.ts の compareDirs の順と一致する。
@@ -171,11 +180,14 @@ export async function* scanRoot(
       }
       fileNames.sort(compareStrings);
       const files: ScannedFile[] = [];
-      for (let i = 0; i < fileNames.length; i += STAT_CONCURRENCY) {
+      let failed = false;
+      for (let i = 0; i < fileNames.length && !failed; i += STAT_CONCURRENCY) {
         const names = fileNames.slice(i, i + STAT_CONCURRENCY);
-        const stats = await Promise.all(names.map((n) => statOrUndefined(path.join(absDir, n))));
+        const stats = await Promise.all(names.map((n) => statFile(path.join(absDir, n))));
         for (const [j, stat] of stats.entries()) {
-          if (stat && stat.isFile()) {
+          if (stat === "failed") {
+            failed = true;
+          } else if (stat && stat.isFile()) {
             files.push({
               relPath: joinRelPath(relDir, names[j]),
               size: stat.size,
@@ -183,6 +195,12 @@ export async function* scanRoot(
             });
           }
         }
+      }
+      if (failed) {
+        // 削除以外の理由で stat できないファイルがある場合は、削除と区別できるように
+        // ディレクトリごと読めなかったものとして扱い、前回の内容を残す
+        yield unavailableDirectory(relDir);
+        continue;
       }
       yield { relDir, mtimeNs, unchanged: false, unavailable: false, files };
     }

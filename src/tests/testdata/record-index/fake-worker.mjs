@@ -13,6 +13,10 @@ parentPort.on("message", (request) => {
     parentPort.postMessage({ id: request.id, error: "parse error" });
     return;
   }
+  if (name === "io-error") {
+    parentPort.postMessage({ id: request.id, error: "EIO", retryable: true });
+    return;
+  }
   parentPort.postMessage({
     id: request.id,
     game: {

@@ -17,6 +17,17 @@ const FORMATS: Record<string, { file: RecordFileFormat; index: RecordIndexFormat
 
 export const SUPPORTED_EXTENSIONS = Object.keys(FORMATS);
 
+/**
+ * ファイルの内容と関係なく起きた (一時的な可能性がある) エラー。ファイルシステムのエラーなど。
+ * 解析の失敗と違い、ファイルやパーサーのバージョンが変わらなくても次のスキャンで読み直す。
+ */
+export class RetryableIndexError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "RetryableIndexError";
+  }
+}
+
 export type IndexFileOptions = {
   /** アプリ設定の textDecodingRule が自動判定かどうか */
   autoDetect: boolean;
@@ -42,7 +53,7 @@ export async function indexFile(
     }
     data = await fs.promises.readFile(absPath);
   } catch (e) {
-    return e instanceof Error ? e : new Error(String(e));
+    return new RetryableIndexError(e instanceof Error ? e.message : String(e), { cause: e });
   }
   const text = decodeRecordFileContent(data, format.file, { autoDetect: options.autoDetect });
   return wasm.indexRecord(format.index, text);

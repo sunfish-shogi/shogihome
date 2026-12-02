@@ -21,6 +21,8 @@ export type ManifestError = {
   mtimeNs: string;
   message: string;
   parserVersion: number;
+  /** ファイルの内容と関係なく起きたエラー (RetryableIndexError) で、次のスキャンで読み直すもの */
+  retryable?: boolean;
 };
 
 export type Manifest = {

@@ -8,4 +8,11 @@ export type WorkerRequest = {
   autoDetect: boolean;
 };
 
-export type WorkerResponse = { id: number; game: IndexedGame } | { id: number; error: string };
+export type WorkerResponse =
+  | { id: number; game: IndexedGame }
+  | {
+      id: number;
+      error: string;
+      /** RetryableIndexError かどうか */
+      retryable?: boolean;
+    };

@@ -3,7 +3,7 @@
 
 import { parentPort, workerData } from "node:worker_threads";
 import { RecordIndexWasm, IndexedGame } from "./wasm.js";
-import { indexFile } from "./indexer.js";
+import { indexFile, RetryableIndexError } from "./indexer.js";
 import { WorkerRequest, WorkerResponse } from "./worker-protocol.js";
 
 const { wasmPath } = workerData as { wasmPath: string };
@@ -24,7 +24,11 @@ parentPort!.on("message", async (request: WorkerRequest) => {
     });
     response =
       result instanceof Error
-        ? { id: request.id, error: result.message }
+        ? {
+            id: request.id,
+            error: result.message,
+            retryable: result instanceof RetryableIndexError,
+          }
         : { id: request.id, game: result };
   } catch (e) {
     // トラップしたインスタンスは使えないため作り直す

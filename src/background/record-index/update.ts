@@ -8,6 +8,7 @@ import { IndexedFile, RootIndex } from "./root.js";
 import { ScannedDirectory, ScannedFile, scanRoot, ScanCanceledError } from "./scan.js";
 import { SegmentBuilder } from "./segment.js";
 import { IndexedGame } from "./wasm.js";
+import { RetryableIndexError } from "./indexer.js";
 
 /** 1 つのセグメントに入れる棋譜の数の上限 (この数ごとにセグメントを書いてマニフェストに反映する) */
 export const DEFAULT_BATCH_SIZE = 10000;
@@ -136,7 +137,7 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
     const builder = new SegmentBuilder();
     let nextGameId = index.manifest.nextGameId;
     let cursor = 0;
-    const batchErrors: { file: ScannedFile; message: string }[] = [];
+    const batchErrors: { file: ScannedFile; message: string; retryable: boolean }[] = [];
     const replacedGameIds: number[] = [];
     const concurrency = () =>
       Math.max(
@@ -168,7 +169,11 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
           game = e instanceof Error ? e : new Error(String(e));
         }
         if (game instanceof Error) {
-          batchErrors.push({ file, message: game.message });
+          batchErrors.push({
+            file,
+            message: game.message,
+            retryable: game instanceof RetryableIndexError,
+          });
         } else {
           builder.addGame(
             {
@@ -202,7 +207,7 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
     const order = new Map(batch.files.map((f, i) => [f.file.relPath, i]));
     batchErrors.sort((a, b) => order.get(a.file.relPath)! - order.get(b.file.relPath)!);
     for (const e of batchErrors) {
-      insertError(errors, e.file, e.message, options.parserVersion);
+      insertError(errors, e.file, e.message, options.parserVersion, e.retryable);
       result.errors++;
     }
     const canceled = options.isCanceled?.() ?? false;
@@ -293,8 +298,10 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
           indexed.size === scanned.size &&
           indexed.mtimeNs === scanned.mtimeNs &&
           !options.forceFiles?.has(scanned.relPath);
+        // 一時的な可能性があるエラーと、古いパーサーでのエラーは読み直す
         const retryError =
-          indexed.error !== undefined && indexed.error.parserVersion < options.parserVersion;
+          indexed.error !== undefined &&
+          (indexed.error.retryable === true || indexed.error.parserVersion < options.parserVersion);
         if (same && !retryError) {
           if (indexed.error) {
             errors.push(indexed.error);
@@ -381,6 +388,7 @@ function insertError(
   file: ScannedFile,
   message: string,
   parserVersion: number,
+  retryable: boolean,
 ): void {
   const error: ManifestError = {
     relPath: file.relPath,
@@ -388,6 +396,7 @@ function insertError(
     mtimeNs: file.mtimeNs.toString(),
     message,
     parserVersion,
+    ...(retryable ? { retryable } : {}),
   };
   let i = errors.length;
   while (i > 0 && comparePaths(errors[i - 1].relPath, file.relPath) > 0) {

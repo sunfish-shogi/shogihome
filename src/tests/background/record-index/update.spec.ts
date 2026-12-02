@@ -11,6 +11,7 @@ import {
 import {
   indexFile,
   resolveRelPath,
+  RetryableIndexError,
   SUPPORTED_EXTENSIONS,
 } from "@/background/record-index/indexer.js";
 import { updateRoot, UpdateOptions } from "@/background/record-index/update.js";
@@ -360,9 +361,13 @@ describe("record-index/update", () => {
     }
   });
 
-  it.each(["readdir", "stat"] as const)(
-    "keep contents of directories that cannot be read (%s)",
-    async (method) => {
+  it.each([
+    ["readdir", "d"],
+    ["stat", "d"],
+    ["stat", "d/a.kif"],
+  ] as const)(
+    "keep contents of directories that cannot be read (%s %s)",
+    async (method, failingPath) => {
       const dirs = newDirs();
       writeFile(dirs.root, "d/a.kif", kif(0, 0));
       writeFile(dirs.root, "d/sub/b.kif", kif(1, 0));
@@ -377,7 +382,7 @@ describe("record-index/update", () => {
         expect(errors.map((e) => e.relPath)).toEqual(["d/bad.kif"]);
 
         // d が一時的に読めない (削除されたのではない)
-        const target = path.join(dirs.root, "d");
+        const target = resolveRelPath(dirs.root, failingPath);
         const original = fs.promises[method];
         const spy = vi.spyOn(fs.promises, method).mockImplementation(((
           p: fs.PathLike,
@@ -413,6 +418,60 @@ describe("record-index/update", () => {
       }
     },
   );
+
+  it("retry retryable errors without file changes", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif(0, 0));
+    writeFile(dirs.root, "bad.kif", "   1 ７六歩(78)\n");
+    const { index } = RootIndex.open(dirs.index, versions);
+    try {
+      let failing = true;
+      const indexer: UpdateOptions["indexer"] = async (relPath) => {
+        if (failing && relPath === "a.kif") {
+          return new RetryableIndexError("EIO: i/o error, read");
+        }
+        return indexFile(wasm, resolveRelPath(dirs.root, relPath), { autoDetect: true });
+      };
+      expect(await updateRoot(options(dirs.root, index, { indexer }))).toEqual({
+        added: 0,
+        removed: 0,
+        errors: 2,
+      });
+      expect(index.manifest.errors).toEqual([
+        expect.objectContaining({ relPath: "a.kif", retryable: true }),
+        expect.not.objectContaining({ retryable: true }),
+      ]);
+      // ファイルが変わっていなくても、読み直せるようになれば反映される
+      failing = false;
+      let read: string[] = [];
+      const recordingIndexer: UpdateOptions["indexer"] = async (relPath) => {
+        read.push(relPath);
+        return indexer(relPath);
+      };
+      expect(await updateRoot(options(dirs.root, index, { indexer: recordingIndexer }))).toEqual({
+        added: 1,
+        removed: 0,
+        errors: 0,
+      });
+      // 解析に失敗したファイルは、パーサーのバージョンが変わるまで読み直さない
+      expect(read).toEqual(["a.kif"]);
+      expect(indexedPaths(index)).toEqual(["a.kif"]);
+      expect(index.manifest.errors.map((e) => e.relPath)).toEqual(["bad.kif"]);
+      read = [];
+      await updateRoot(options(dirs.root, index, { indexer: recordingIndexer }));
+      expect(read).toEqual([]);
+    } finally {
+      index.close();
+    }
+  });
+
+  it("file system errors are retryable", async () => {
+    const dirs = newDirs();
+    const result = await indexFile(wasm, resolveRelPath(dirs.root, "not-exists.kif"), {
+      autoDetect: true,
+    });
+    expect(result).toBeInstanceOf(RetryableIndexError);
+  });
 
   it("indexer exceptions are recorded as errors", async () => {
     const dirs = newDirs();
