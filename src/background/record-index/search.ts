@@ -184,6 +184,10 @@ function* searchSteps(
           count(stat, result);
         }
         yield;
+        // 中断された場合は、次の範囲を読む前に止まる (セグメントが閉じられている可能性があるため)
+        if (isCanceled?.()) {
+          throw new SearchCanceledError();
+        }
       }
     }
   }

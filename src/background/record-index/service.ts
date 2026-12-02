@@ -91,6 +91,9 @@ type Session = {
   /** 検索を始めた時点のルートの設定と世代 (検索セッションを破棄するときに release する) */
   roots: { config: RootConfig; snapshot: RootSnapshot }[];
   canceled: boolean;
+  /** 検索の処理中 (この間は世代を解放しない) */
+  searching: boolean;
+  released: boolean;
 };
 
 function normalizeForCompare(p: string): string {
@@ -633,7 +636,15 @@ export class RecordIndexService {
     const roots = this.roots
       .filter((r) => r.index)
       .map((r) => ({ config: r.config, snapshot: r.index!.acquireSnapshot() }));
-    const entry: Session = { id, owner, sfen, roots, canceled: false };
+    const entry: Session = {
+      id,
+      owner,
+      sfen,
+      roots,
+      canceled: false,
+      searching: true,
+      released: false,
+    };
     this.sessions.set(id, entry);
     this.ownerSessions.set(owner, id);
     try {
@@ -659,6 +670,12 @@ export class RecordIndexService {
         return undefined;
       }
       throw e;
+    } finally {
+      entry.searching = false;
+      // 検索中に破棄された場合は、ここで世代を解放する
+      if (entry.canceled) {
+        this.releaseSession(entry);
+      }
     }
   }
 
@@ -709,12 +726,23 @@ export class RecordIndexService {
       return;
     }
     entry.canceled = true;
-    for (const root of entry.roots) {
-      root.snapshot.release();
-    }
     this.sessions.delete(id);
     if (this.ownerSessions.get(entry.owner) === id) {
       this.ownerSessions.delete(entry.owner);
+    }
+    // 検索の処理中は、読んでいる途中のセグメントを閉じないように、処理が止まってから解放する
+    if (!entry.searching) {
+      this.releaseSession(entry);
+    }
+  }
+
+  private releaseSession(entry: Session): void {
+    if (entry.released) {
+      return;
+    }
+    entry.released = true;
+    for (const root of entry.roots) {
+      root.snapshot.release();
     }
   }
 

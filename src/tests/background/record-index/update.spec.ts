@@ -3,7 +3,11 @@ import path from "node:path";
 import { InitialPositionSFEN } from "tsshogi";
 import { getRecordIndexWasmPath, getTempPathForTesting } from "@/background/proc/env.js";
 import { RecordIndexWasm } from "@/background/record-index/wasm.js";
-import { RootIndex } from "@/background/record-index/root.js";
+import {
+  RootIndex,
+  RootSnapshot,
+  selectCompactionTargets,
+} from "@/background/record-index/root.js";
 import {
   indexFile,
   resolveRelPath,
@@ -305,6 +309,57 @@ describe("record-index/update", () => {
     }
   });
 
+  it("cancel keeps old versions of unprocessed changed files", async () => {
+    const dirs = newDirs();
+    for (let i = 0; i < 12; i++) {
+      writeFile(dirs.root, `d${i % 3}/f${i}.kif`, kif(i % 4, i % 3, "旧"));
+    }
+    const { index } = RootIndex.open(dirs.index, versions);
+    try {
+      await updateRoot(options(dirs.root, index));
+      expect(index.gameCount).toBe(12);
+      // 中身だけを書き換える
+      for (let i = 0; i < 12; i++) {
+        writeFile(dirs.root, `d${i % 3}/f${i}.kif`, kif(i % 4, i % 3, "新"));
+      }
+      const snapshot = index.acquireSnapshot();
+      const refsOf = (s: RootSnapshot) => (s as unknown as { refs: number }).refs;
+      let indexed = 0;
+      await expect(
+        updateRoot(
+          options(dirs.root, index, {
+            batchSize: 2,
+            concurrency: 1,
+            indexer: async (relPath) => {
+              indexed++;
+              return indexFile(wasm, resolveRelPath(dirs.root, relPath), { autoDetect: true });
+            },
+            isCanceled: () => indexed >= 5,
+          }),
+        ),
+      ).rejects.toThrow(ScanCanceledError);
+      // 途中で終えても、ファイル一覧の読み取りが参照していた世代は解放されている
+      expect(refsOf(snapshot)).toBe(1);
+      snapshot.release();
+      // 読み終えたファイルは新しい棋譜に、読む前だったファイルは古い棋譜のまま残る
+      expect(index.gameCount).toBe(12);
+      expect(new Set(indexedPaths(index)).size).toBe(12);
+      const blacks = () => {
+        const session = search([{ rootNo: 0, index }], hashOf(InitialPositionSFEN.STANDARD));
+        return session.getPage(0, session.total).map((item) => item.black);
+      };
+      const partial = blacks().filter((b) => b === "新").length;
+      expect(partial).toBeGreaterThan(0);
+      expect(partial).toBeLessThan(12);
+      // 再開すれば全て新しい棋譜になる
+      await updateRoot(options(dirs.root, index));
+      expect(index.gameCount).toBe(12);
+      expect(blacks()).toEqual(new Array(12).fill("新"));
+    } finally {
+      index.close();
+    }
+  });
+
   it("indexer exceptions are recorded as errors", async () => {
     const dirs = newDirs();
     writeFile(dirs.root, "a.kif", kif(0, 0));
@@ -395,6 +450,27 @@ describe("record-index/update", () => {
     } finally {
       index.close();
     }
+  });
+
+  it("compaction targets respect the entry limit", () => {
+    const segments = (entries: number[]) =>
+      entries.map((liveEntries, index) => ({ index, games: 1, live: 1, liveEntries }));
+    // 小さいものから上限に収まる範囲で選ぶ
+    expect(
+      selectCompactionTargets(segments([50, 10, 20, 30, 40, 60, 70, 80, 90]), 65).sort(),
+    ).toEqual([1, 2, 3]);
+    // 最も小さい 2 つも上限を超える場合は統合しない
+    expect(
+      selectCompactionTargets(segments([50, 60, 70, 80, 90, 100, 110, 120, 130]), 100),
+    ).toEqual([]);
+    // 最も小さいものだけで上限を超える場合も統合しない
+    expect(
+      selectCompactionTargets(segments([200, 210, 220, 230, 240, 250, 260, 270, 280]), 100),
+    ).toEqual([]);
+    // 数による統合ができなくても、無効な棋譜の多いセグメントは書き直す
+    const sparse = segments([50, 60, 70, 80, 90, 100, 110, 120, 130]);
+    sparse[4] = { index: 4, games: 4, live: 1, liveEntries: 90 };
+    expect(selectCompactionTargets(sparse, 100)).toEqual([4]);
   });
 
   it("garbage collection", async () => {

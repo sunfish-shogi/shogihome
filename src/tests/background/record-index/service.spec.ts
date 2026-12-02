@@ -6,6 +6,7 @@ import { RecordIndexWasm } from "@/background/record-index/wasm.js";
 import { indexFile, resolveRelPath } from "@/background/record-index/indexer.js";
 import { RecordIndexService, ServiceOptions } from "@/background/record-index/service.js";
 import { readLatestManifest } from "@/background/record-index/manifest.js";
+import { RootSnapshot } from "@/background/record-index/root.js";
 import {
   AddRecordIndexRootErrorType,
   defaultRecordIndexRootOptions,
@@ -174,6 +175,32 @@ describe("record-index/service", () => {
       service.removeRoot(service.getStatus().roots[0].id);
       expect(await service.search("tab", InitialPositionSFEN.STANDARD)).toMatchObject({ total: 1 });
     } finally {
+      await service.close();
+    }
+  });
+
+  it("canceled search releases snapshots after it stops", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif("７六歩(77)"));
+    const { service } = newService(dirs.index);
+    service.start();
+    const release = vi.spyOn(RootSnapshot.prototype, "release");
+    try {
+      expect(service.addRoot(dirs.root, defaultRecordIndexRootOptions).ok).toBe(true);
+      await service.waitForIdle();
+      // 最初の範囲を読んだところで処理を譲っている
+      const searching = service.search("tab", InitialPositionSFEN.STANDARD);
+      release.mockClear();
+      service.cancelSearch("tab");
+      // 検索の処理が止まるまでは解放しない
+      expect(release).not.toHaveBeenCalled();
+      expect(await searching).toBeUndefined();
+      expect(release).toHaveBeenCalledTimes(1);
+      // 破棄済みのセッションを重ねて破棄しても、二重に解放しない
+      service.cancelSearch("tab");
+      expect(release).toHaveBeenCalledTimes(1);
+    } finally {
+      release.mockRestore();
       await service.close();
     }
   });

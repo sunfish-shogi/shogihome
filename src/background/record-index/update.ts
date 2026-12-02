@@ -52,8 +52,20 @@ export type UpdateResult = {
   errors: number;
 };
 
+type PendingFile = {
+  file: ScannedFile;
+  /**
+   * 変更されたファイルの場合の、置き換える古い棋譜の gameId。
+   * 新しい内容を読み終えた (成功・失敗を問わず) ときにだけ無効にする。
+   * 読む前に中断した場合は古い棋譜を残す (中身だけを上書きしたファイルはディレクトリの mtime が変わらず、
+   * 次の簡易スキャンで拾われないため、先に無効にすると完全スキャンまで検索結果から消えてしまう)。
+   */
+  replaces?: number;
+};
+
 type Pending = {
-  files: ScannedFile[];
+  files: PendingFile[];
+  /** 削除されたファイルの gameId (読み込みを待たずに無効にする) */
   deletedGameIds: number[];
 };
 
@@ -63,6 +75,15 @@ class IndexedFileGroups {
 
   constructor(private it: Generator<IndexedFile>) {
     this.next = it.next().value || undefined;
+  }
+
+  /**
+   * 読み取りを終える。途中で終えた場合も、元のジェネレーターの finally を実行させて
+   * 参照しているインデクスの世代 (セグメントのファイル) を解放するため。
+   */
+  close(): void {
+    this.it.return(undefined);
+    this.next = undefined;
   }
 
   /** 先頭のグループのディレクトリ (無ければ undefined) */
@@ -116,6 +137,7 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
     let nextGameId = index.manifest.nextGameId;
     let cursor = 0;
     const batchErrors: { file: ScannedFile; message: string }[] = [];
+    const replacedGameIds: number[] = [];
     const concurrency = () =>
       Math.max(
         1,
@@ -137,7 +159,8 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
           await new Promise((resolve) => setTimeout(resolve, 100));
           continue;
         }
-        const file = batch.files[cursor++];
+        const pendingFile = batch.files[cursor++];
+        const file = pendingFile.file;
         let game: IndexedGame | Error;
         try {
           game = await options.indexer(file.relPath);
@@ -164,6 +187,11 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
           );
           result.added++;
         }
+        // 新しい内容を読み終えたので、置き換える古い棋譜を無効にする
+        if (pendingFile.replaces !== undefined) {
+          replacedGameIds.push(pendingFile.replaces);
+          result.removed++;
+        }
         indexedFiles++;
         progress();
       }
@@ -171,7 +199,7 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
     await Promise.all(Array.from({ length: maxWorkers }, (_, i) => worker(i)));
     // エラーは相対パスの順に並べる必要があるため、バッチの分を並べ替えてから一覧に加える
     // (バッチのファイルは相対パスの順に保留されている)
-    const order = new Map(batch.files.map((f, i) => [f.relPath, i]));
+    const order = new Map(batch.files.map((f, i) => [f.file.relPath, i]));
     batchErrors.sort((a, b) => order.get(a.file.relPath)! - order.get(b.file.relPath)!);
     for (const e of batchErrors) {
       insertError(errors, e.file, e.message, options.parserVersion);
@@ -187,7 +215,7 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
               entries: builder.size,
             }
           : undefined,
-      deletedGameIds: batch.deletedGameIds,
+      deletedGameIds: [...batch.deletedGameIds, ...replacedGameIds],
       nextGameId,
       // エラーとディレクトリの表は、スキャンが完了したときだけ置き換える
       errors: final && !canceled ? errors : undefined,
@@ -241,7 +269,7 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
         remove(indexed);
         i++;
       } else if (c > 0) {
-        pending.files.push(scanned);
+        pending.files.push({ file: scanned });
         j++;
         await flushIfFull();
       } else {
@@ -256,8 +284,8 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
             errors.push(indexed.error);
           }
         } else {
-          remove(indexed);
-          pending.files.push(scanned);
+          // 古い棋譜は、新しい内容を読み終えたときに無効にする
+          pending.files.push({ file: scanned, replaces: indexed.gameId });
           await flushIfFull();
         }
         i++;
@@ -269,29 +297,37 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
   };
 
   try {
-    for await (const dir of scanRoot(options.rootPath, {
-      extensions: options.extensions,
-      previousDirectories: options.quick ? index.manifest.directories : undefined,
-      forceDirectories: new Set([...(options.forceFiles || [])].map(dirOf)),
-      isCanceled: options.isCanceled,
-    })) {
-      await handleDirectory(dir);
-    }
-  } catch (e) {
-    if (e instanceof ScanCanceledError) {
-      // 処理済みの分は反映しておく (次回の突き合わせで未処理のファイルだけを処理して再開できる)
-      await flush(false).catch(() => undefined);
-    }
-    throw e;
+    return await scanAndFlush();
+  } finally {
+    groups.close();
   }
-  // 残りのファイルは削除されたもの
-  while (groups.peekDir() !== undefined) {
-    for (const file of groups.takeGroup()) {
-      remove(file);
+
+  async function scanAndFlush(): Promise<UpdateResult> {
+    try {
+      for await (const dir of scanRoot(options.rootPath, {
+        extensions: options.extensions,
+        previousDirectories: options.quick ? index.manifest.directories : undefined,
+        forceDirectories: new Set([...(options.forceFiles || [])].map(dirOf)),
+        isCanceled: options.isCanceled,
+      })) {
+        await handleDirectory(dir);
+      }
+    } catch (e) {
+      if (e instanceof ScanCanceledError) {
+        // 処理済みの分は反映しておく (次回の突き合わせで未処理のファイルだけを処理して再開できる)
+        await flush(false).catch(() => undefined);
+      }
+      throw e;
     }
+    // 残りのファイルは削除されたもの
+    while (groups.peekDir() !== undefined) {
+      for (const file of groups.takeGroup()) {
+        remove(file);
+      }
+    }
+    await flush(true);
+    return result;
   }
-  await flush(true);
-  return result;
 }
 
 /**

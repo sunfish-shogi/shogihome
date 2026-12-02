@@ -57,6 +57,54 @@ export const MAX_COMPACTION_ENTRIES = 4_000_000;
 /** 無効な棋譜の割合がこれ以上のセグメントは、単独でも書き直す */
 const REWRITE_DELETED_RATIO = 0.5;
 
+export type CompactionCandidate = {
+  index: number;
+  /** 棋譜の数 */
+  games: number;
+  /** 有効な棋譜の数 */
+  live: number;
+  /** 有効な棋譜のエントリーの数 (見積もり) */
+  liveEntries: number;
+};
+
+/**
+ * 統合するセグメントを選ぶ (specs/record-index.md の「セグメントの統合」)。統合が不要なら空の配列を返す。
+ * - 全ての棋譜が無効になったセグメント
+ * - セグメントが MAX_SEGMENTS を超えた場合は、小さいものから (エントリーの合計が上限を超えない範囲で 2 つ以上)
+ * - 無効な棋譜の割合が高いセグメント
+ */
+export function selectCompactionTargets(
+  segments: CompactionCandidate[],
+  maxEntries = MAX_COMPACTION_ENTRIES,
+): number[] {
+  const empty = segments.filter((s) => s.live === 0).map((s) => s.index);
+  if (empty.length > 0) {
+    return empty;
+  }
+  if (segments.length > MAX_SEGMENTS) {
+    const targets: number[] = [];
+    let total = 0;
+    for (const s of [...segments].sort((a, b) => a.liveEntries - b.liveEntries)) {
+      if (total + s.liveEntries > maxEntries) {
+        break;
+      }
+      targets.push(s.index);
+      total += s.liveEntries;
+    }
+    // 2 つ以上が上限に収まらない場合は統合しない (セグメントの数は減らないため)
+    if (targets.length >= 2) {
+      return targets;
+    }
+  }
+  const sparse = segments.find(
+    (s) =>
+      s.games > 0 &&
+      (s.games - s.live) / s.games >= REWRITE_DELETED_RATIO &&
+      s.liveEntries <= maxEntries,
+  );
+  return sparse ? [sparse.index] : [];
+}
+
 export type GameLocation = {
   /** readers の添字 */
   segment: number;
@@ -461,12 +509,7 @@ export class RootIndex implements IndexView {
     this.load();
   }
 
-  /**
-   * 統合するセグメントを選ぶ (specs/record-index.md の「セグメントの統合」)。統合が不要なら空の配列を返す。
-   * - 全ての棋譜が無効になったセグメント
-   * - セグメントが MAX_SEGMENTS を超えた場合は、小さいものから (エントリーの合計が上限を超えない範囲で)
-   * - 無効な棋譜の割合が高いセグメント
-   */
+  /** 統合するセグメントを選ぶ。 */
   private compactionTargets(): number[] {
     const snapshot = this.current;
     const segments = this._manifest.segments.map((segment, index) => {
@@ -482,29 +525,7 @@ export class RootIndex implements IndexView {
         reader.games.length > 0 ? Math.ceil((segment.entries * live) / reader.games.length) : 0;
       return { index, games: reader.games.length, live, liveEntries };
     });
-    const empty = segments.filter((s) => s.live === 0).map((s) => s.index);
-    if (empty.length > 0) {
-      return empty;
-    }
-    if (segments.length > MAX_SEGMENTS) {
-      const targets: number[] = [];
-      let total = 0;
-      for (const s of [...segments].sort((a, b) => a.liveEntries - b.liveEntries)) {
-        if (targets.length >= 2 && total + s.liveEntries > MAX_COMPACTION_ENTRIES) {
-          break;
-        }
-        targets.push(s.index);
-        total += s.liveEntries;
-      }
-      return targets.length >= 2 ? targets : [];
-    }
-    const sparse = segments.find(
-      (s) =>
-        s.games > 0 &&
-        (s.games - s.live) / s.games >= REWRITE_DELETED_RATIO &&
-        s.liveEntries <= MAX_COMPACTION_ENTRIES,
-    );
-    return sparse ? [sparse.index] : [];
+    return selectCompactionTargets(segments);
   }
 
   /**
