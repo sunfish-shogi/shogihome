@@ -9,6 +9,7 @@ import {
   importKIF,
   InitialPositionSFEN,
   Move,
+  PieceType,
   Position,
   Record,
   Square,
@@ -66,47 +67,61 @@ function listFiles(dir: string, extensions: string[]): string[] {
 }
 
 // 疑似乱数 (再現できるように固定の種を使う)
+// (mulberry32。2 のべき乗を法とする線形合同法は下位ビットの周期が短く、小さな n で偏るため使わない)
 function createRandom(seed: number) {
-  let s = seed;
+  let s = seed >>> 0;
   return (n: number) => {
-    s = (s * 1103515245 + 12345) & 0x7fffffff;
-    return s % n;
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) % n;
   };
 }
 
-function listLegalMoves(position: ImmutablePosition): Move[] {
-  const moves: Move[] = [];
+/**
+ * 合法手を乱数で 1 つ選ぶ。合法手が無ければ undefined を返す。
+ * 全ての合法手を列挙すると遅い (全ての移動元・移動先の組を検証する) ため、
+ * 候補を乱数で並べ替え、最初に見つかった合法手を返す。
+ */
+function pickRandomMove(
+  random: (n: number) => number,
+  position: ImmutablePosition,
+): Move | undefined {
+  const candidates: [Square | PieceType, Square][] = [];
   for (const from of position.board.listNonEmptySquares()) {
-    if (position.board.at(from)?.color !== position.color) {
-      continue;
-    }
-    for (const to of Square.all) {
-      const move = position.createMove(from, to);
-      if (!move) {
-        continue;
-      }
-      if (position.isValidMove(move)) {
-        moves.push(move);
-      }
-      const promoted = move.withPromote();
-      if (position.isValidMove(promoted)) {
-        moves.push(promoted);
+    if (position.board.at(from)?.color === position.color) {
+      for (const to of Square.all) {
+        candidates.push([from, to]);
       }
     }
   }
   const hand = position.hand(position.color);
   for (const pieceType of handPieceTypes) {
-    if (hand.count(pieceType) === 0) {
-      continue;
-    }
-    for (const to of Square.all) {
-      const move = position.createMove(pieceType, to);
-      if (move && position.isValidMove(move)) {
-        moves.push(move);
+    if (hand.count(pieceType) !== 0) {
+      for (const to of Square.all) {
+        candidates.push([pieceType, to]);
       }
     }
   }
-  return moves;
+  for (let i = candidates.length - 1; i >= 0; i--) {
+    const j = random(i + 1);
+    const [from, to] = candidates[j];
+    candidates[j] = candidates[i];
+    const move = position.createMove(from, to);
+    if (!move) {
+      continue;
+    }
+    const options = [move];
+    if (from instanceof Square) {
+      options.push(move.withPromote());
+    }
+    const valid = options.filter((m) => position.isValidMove(m));
+    if (valid.length > 0) {
+      return valid[random(valid.length)];
+    }
+  }
+  return undefined;
 }
 
 /** 分岐と終局の手を含む棋譜を乱数で作る。 */
@@ -115,12 +130,12 @@ function createRandomRecord(random: (n: number) => number, initialSFEN: string):
   const record = new Record(position);
   const appendMoves = (n: number) => {
     for (let i = 0; i < n; i++) {
-      const moves = listLegalMoves(record.position);
-      if (moves.length === 0) {
+      const move = pickRandomMove(random, record.position);
+      if (!move) {
         record.append(specialMove(SpecialMoveType.MATE));
         return;
       }
-      record.append(moves[random(moves.length)]);
+      record.append(move);
     }
   };
   appendMoves(10 + random(40));
