@@ -273,7 +273,27 @@ export class RecordIndexService {
     fs.renameSync(tmp, this.rootsFile);
   }
 
+  /** 状態を返す。読み取り専用の場合は、書き込み側のアプリによる変更を読み直してから返す。 */
   getStatus(): RecordIndexStatus {
+    this.reloadIfReadOnly();
+    return this.currentStatus();
+  }
+
+  /**
+   * 読み取り専用の場合に、書き込み側のアプリが行ったルートの追加・削除と、インデクスの更新を反映する。
+   * (読み取り専用のアプリには変更の通知が届かないため、状態の取得・自動更新の予約・検索のたびに読み直す)
+   */
+  private reloadIfReadOnly(): void {
+    if (this.writable) {
+      return;
+    }
+    this.loadRoots();
+    for (const root of this.roots) {
+      root.index?.reloadIfUpdated();
+    }
+  }
+
+  private currentStatus(): RecordIndexStatus {
     return {
       writable: this.writable,
       roots: this.roots.map((root) => ({
@@ -296,7 +316,7 @@ export class RecordIndexService {
   }
 
   private emitStatus(): void {
-    this.options.onStatus?.(this.getStatus());
+    this.options.onStatus?.(this.currentStatus());
   }
 
   getErrors(rootId: string): RecordIndexFileError[] {
@@ -422,6 +442,12 @@ export class RecordIndexService {
    * @param minIntervalMs 前回のスキャンからこの時間が経っていないルートは更新しない
    */
   scheduleAutoUpdates(minIntervalMs = 0): void {
+    if (!this.writable) {
+      // 読み取り専用では更新しないが、書き込み側のアプリによる変更を状態に反映する
+      this.reloadIfReadOnly();
+      this.emitStatus();
+      return;
+    }
     const now = (this.options.now ?? Date.now)();
     const fullInterval = this.options.fullScanIntervalMs ?? DEFAULT_FULL_SCAN_INTERVAL_MS;
     for (const root of this.roots) {
@@ -628,13 +654,7 @@ export class RecordIndexService {
       return hash;
     }
     const id = this.nextSearchId++;
-    if (!this.writable) {
-      // 書き込み側のアプリが行ったルートの追加・削除と、インデクスの更新を反映する
-      this.loadRoots();
-      for (const root of this.roots) {
-        root.index?.reloadIfUpdated();
-      }
-    }
+    this.reloadIfReadOnly();
     const roots = this.roots
       .filter((r) => r.index)
       .map((r) => ({ config: r.config, snapshot: r.index!.acquireSnapshot() }));

@@ -351,6 +351,38 @@ describe("record-index/service", () => {
     }
   });
 
+  it("read-only instance reloads status without searching", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif("７六歩(77)"));
+    const first = newService(dirs.index).service;
+    first.start();
+    const { service: second, statuses } = newService(dirs.index);
+    try {
+      second.start();
+      expect(second.writable).toBe(false);
+      expect(second.getStatus().roots).toHaveLength(0);
+      // 書き込み側でフォルダを登録すると、検索しなくても状態の取得で反映される
+      first.addRoot(dirs.root, defaultRecordIndexRootOptions);
+      await first.waitForIdle();
+      expect(second.getStatus().roots).toEqual([
+        expect.objectContaining({ path: dirs.root, gameCount: 1 }),
+      ]);
+      // インデクスの更新も反映される
+      writeFile(dirs.root, "b.kif", kif("２六歩(27)"));
+      first.rescan(first.getStatus().roots[0].id);
+      await first.waitForIdle();
+      expect(second.getStatus().roots[0].gameCount).toBe(2);
+      // 自動更新の予約でも読み直して通知する
+      first.removeRoot(first.getStatus().roots[0].id);
+      statuses.length = 0;
+      second.scheduleAutoUpdates();
+      expect(statuses[statuses.length - 1].roots).toHaveLength(0);
+    } finally {
+      await second.close();
+      await first.close();
+    }
+  });
+
   it("read-only instance follows folder changes", async () => {
     const dirs = newDirs();
     const rootA = path.join(dirs.base, "a");

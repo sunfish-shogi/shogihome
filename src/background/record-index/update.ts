@@ -110,7 +110,8 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
   const now = options.now ?? Date.now;
   const result: UpdateResult = { added: 0, removed: 0, errors: 0 };
   const errors: ManifestError[] = [];
-  const directories: Record<string, string> = {};
+  // ディレクトリ名に "__proto__" などがあっても自身のプロパティになるように、プロトタイプの無いオブジェクトを使う
+  const directories: Record<string, string> = Object.create(null);
   let pending: Pending = { files: [], deletedGameIds: [] };
   let scannedDirectories = 0;
   let indexedFiles = 0;

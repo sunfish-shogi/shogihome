@@ -495,6 +495,42 @@ describe("record-index/update", () => {
     expect(result).toBeInstanceOf(RetryableIndexError);
   });
 
+  it("directory names that are special in JavaScript objects", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "__proto__/a.kif", kif(0, 0));
+    writeFile(dirs.root, "constructor/b.kif", kif(1, 0));
+    const { index } = RootIndex.open(dirs.index, versions);
+    try {
+      await updateRoot(options(dirs.root, index));
+      expect(Object.keys(index.manifest.directories).sort()).toEqual([
+        "",
+        "__proto__",
+        "constructor",
+      ]);
+      // 変わっていなければ、簡易スキャンでも削除されない
+      expect(await updateRoot(options(dirs.root, index, { quick: true }))).toEqual({
+        added: 0,
+        removed: 0,
+        errors: 0,
+      });
+      expect(indexedPaths(index)).toEqual(["__proto__/a.kif", "constructor/b.kif"]);
+    } finally {
+      index.close();
+    }
+    // 開き直しても同じ
+    const reopened = RootIndex.open(dirs.index, versions);
+    try {
+      expect(await updateRoot(options(dirs.root, reopened.index, { quick: true }))).toEqual({
+        added: 0,
+        removed: 0,
+        errors: 0,
+      });
+      expect(reopened.index.gameCount).toBe(2);
+    } finally {
+      reopened.index.close();
+    }
+  });
+
   it("indexer exceptions are recorded as errors", async () => {
     const dirs = newDirs();
     writeFile(dirs.root, "a.kif", kif(0, 0));
