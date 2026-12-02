@@ -466,7 +466,10 @@ describe("record-index/update", () => {
         read.push(relPath);
         return indexer(relPath);
       };
-      expect(await updateRoot(options(dirs.root, index, { indexer: recordingIndexer }))).toEqual({
+      // 簡易スキャンでも読み直す (読めるようになってもディレクトリの mtime は変わらない)
+      expect(
+        await updateRoot(options(dirs.root, index, { quick: true, indexer: recordingIndexer })),
+      ).toEqual({
         added: 1,
         removed: 0,
         errors: 0,
@@ -477,6 +480,7 @@ describe("record-index/update", () => {
       expect(index.manifest.errors.map((e) => e.relPath)).toEqual(["bad.kif"]);
       read = [];
       await updateRoot(options(dirs.root, index, { indexer: recordingIndexer }));
+      await updateRoot(options(dirs.root, index, { quick: true, indexer: recordingIndexer }));
       expect(read).toEqual([]);
     } finally {
       index.close();

@@ -330,11 +330,13 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
    * - 書き込みを通知されたファイルのディレクトリ
    * - 古いパーサーで読み込みに失敗したファイルのディレクトリ (アプリの更新でパーサーを直した場合に、
    *   ディレクトリの mtime が変わっていなくても読み直すため)
+   * - 一時的な可能性があるエラーで読めなかったファイルのディレクトリ (読めるようになっても
+   *   ディレクトリの mtime は変わらないため)
    */
   function forceDirectories(): Set<string> {
     const dirs = new Set([...(options.forceFiles || [])].map(dirOf));
     for (const error of index.manifest.errors) {
-      if (error.parserVersion < options.parserVersion) {
+      if (error.retryable || error.parserVersion < options.parserVersion) {
         dirs.add(dirOf(error.relPath));
       }
     }
