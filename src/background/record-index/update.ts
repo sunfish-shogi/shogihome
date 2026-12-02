@@ -355,7 +355,8 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
 
 /** relDir が dir 自身またはその下のディレクトリかどうか */
 function isSameOrUnder(relDir: string, dir: string): boolean {
-  return relDir === dir || relDir.startsWith(`${dir}/`);
+  // "" (ルート) は全てのディレクトリの祖先
+  return dir === "" || relDir === dir || relDir.startsWith(`${dir}/`);
 }
 
 /**

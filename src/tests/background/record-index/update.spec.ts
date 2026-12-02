@@ -365,6 +365,7 @@ describe("record-index/update", () => {
     ["readdir", "d"],
     ["stat", "d"],
     ["stat", "d/a.kif"],
+    ["stat", "top.kif"],
   ] as const)(
     "keep contents of directories that cannot be read (%s %s)",
     async (method, failingPath) => {
@@ -373,15 +374,16 @@ describe("record-index/update", () => {
       writeFile(dirs.root, "d/sub/b.kif", kif(1, 0));
       writeFile(dirs.root, "d/bad.kif", "   1 ７六歩(78)\n");
       writeFile(dirs.root, "e/c.kif", kif(2, 0));
+      writeFile(dirs.root, "top.kif", kif(3, 0));
       const { index } = RootIndex.open(dirs.index, versions);
       try {
         await updateRoot(options(dirs.root, index));
-        expect(indexedPaths(index)).toEqual(["d/a.kif", "d/sub/b.kif", "e/c.kif"]);
+        expect(indexedPaths(index)).toEqual(["top.kif", "d/a.kif", "d/sub/b.kif", "e/c.kif"]);
         const directories = index.manifest.directories;
         const errors = index.manifest.errors;
         expect(errors.map((e) => e.relPath)).toEqual(["d/bad.kif"]);
 
-        // d が一時的に読めない (削除されたのではない)
+        // ディレクトリやファイルが一時的に読めない (削除されたのではない)
         const target = resolveRelPath(dirs.root, failingPath);
         const original = fs.promises[method];
         const spy = vi.spyOn(fs.promises, method).mockImplementation(((
@@ -400,7 +402,7 @@ describe("record-index/update", () => {
               removed: 0,
               errors: 0,
             });
-            expect(indexedPaths(index)).toEqual(["d/a.kif", "d/sub/b.kif", "e/c.kif"]);
+            expect(indexedPaths(index)).toEqual(["top.kif", "d/a.kif", "d/sub/b.kif", "e/c.kif"]);
             expect(index.manifest.directories).toEqual(directories);
             expect(index.manifest.errors).toEqual(errors);
           }
@@ -412,7 +414,7 @@ describe("record-index/update", () => {
         fs.unlinkSync(resolveRelPath(dirs.root, "d/sub/b.kif"));
         touchDir(dirs.root, "d/sub");
         await updateRoot(options(dirs.root, index, { quick: true }));
-        expect(indexedPaths(index)).toEqual(["d/a.kif", "e/c.kif"]);
+        expect(indexedPaths(index)).toEqual(["top.kif", "d/a.kif", "e/c.kif"]);
       } finally {
         index.close();
       }
