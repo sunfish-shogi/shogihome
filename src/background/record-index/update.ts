@@ -269,6 +269,9 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
           directories[relDir] = mtimeNs;
         }
       }
+      // 読めなかったディレクトリ自身は、どの mtime とも一致しない値で記録し、次の簡易スキャンで必ず列挙する
+      // (新しく見つかったディレクトリの場合も、ディレクトリの表に載せて簡易スキャンで辿れるようにする)
+      directories[dir.relDir] = UNAVAILABLE_DIRECTORY_MTIME;
       while (groups.peekDir() !== undefined && isSameOrUnder(groups.peekDir()!, dir.relDir)) {
         for (const file of dedupe(groups.takeGroup(), remove)) {
           if (file.error) {
@@ -383,6 +386,9 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
     return result;
   }
 }
+
+/** ディレクトリの表で、読めなかったディレクトリに記録する値 (実際の mtime とは一致しない) */
+const UNAVAILABLE_DIRECTORY_MTIME = "unavailable";
 
 /** relDir が dir 自身またはその下のディレクトリかどうか */
 function isSameOrUnder(relDir: string, dir: string): boolean {

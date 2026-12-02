@@ -18,6 +18,7 @@ import { updateRoot, UpdateOptions } from "@/background/record-index/update.js";
 import { search } from "@/background/record-index/search.js";
 import { ScanCanceledError, RootUnavailableError } from "@/background/record-index/scan.js";
 import { listManifestGenerations, ManifestVersions } from "@/background/record-index/manifest.js";
+import { dirOf } from "@/background/record-index/paths.js";
 
 const wasm = new RecordIndexWasm(getRecordIndexWasmPath());
 const versions: ManifestVersions = {
@@ -395,7 +396,10 @@ describe("record-index/update", () => {
       try {
         await updateRoot(options(dirs.root, index));
         expect(indexedPaths(index)).toEqual(["top.kif", "d/a.kif", "d/sub/b.kif", "e/c.kif"]);
-        const directories = index.manifest.directories;
+        // 読めなかったディレクトリ自身は、次の簡易スキャンで必ず列挙するように印を付ける
+        const unavailableDir =
+          method === "stat" && failingPath.endsWith(".kif") ? dirOf(failingPath) : failingPath;
+        const directories = { ...index.manifest.directories, [unavailableDir]: "unavailable" };
         const errors = index.manifest.errors;
         expect(errors.map((e) => e.relPath)).toEqual(["d/bad.kif"]);
 
@@ -419,7 +423,7 @@ describe("record-index/update", () => {
               errors: 0,
             });
             expect(indexedPaths(index)).toEqual(["top.kif", "d/a.kif", "d/sub/b.kif", "e/c.kif"]);
-            expect(index.manifest.directories).toEqual(directories);
+            expect({ ...index.manifest.directories }).toEqual(directories);
             expect(index.manifest.errors).toEqual(errors);
           }
         } finally {
@@ -436,6 +440,51 @@ describe("record-index/update", () => {
       }
     },
   );
+
+  it("newly found directories that cannot be read are listed by the next quick scan", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif(0, 0));
+    const { index } = RootIndex.open(dirs.index, versions);
+    try {
+      await updateRoot(options(dirs.root, index));
+      // 新しいディレクトリが追加されたが、最初は読めない
+      writeFile(dirs.root, "new/b.kif", kif(1, 0));
+      touchDir(dirs.root, "");
+      const target = resolveRelPath(dirs.root, "new");
+      const original = fs.promises.readdir;
+      const spy = vi.spyOn(fs.promises, "readdir").mockImplementation(((
+        p: fs.PathLike,
+        ...args: unknown[]
+      ) => {
+        if (path.resolve(p.toString()) === path.resolve(target)) {
+          return Promise.reject(Object.assign(new Error("EACCES"), { code: "EACCES" }));
+        }
+        return (original as (...a: unknown[]) => unknown)(p, ...args);
+      }) as typeof original);
+      try {
+        await updateRoot(options(dirs.root, index, { quick: true }));
+      } finally {
+        spy.mockRestore();
+      }
+      expect(indexedPaths(index)).toEqual(["a.kif"]);
+      // 読めるようになれば、親ディレクトリが変わっていなくても簡易スキャンで拾える
+      expect(await updateRoot(options(dirs.root, index, { quick: true }))).toEqual({
+        added: 1,
+        removed: 0,
+        errors: 0,
+      });
+      expect(indexedPaths(index)).toEqual(["a.kif", "new/b.kif"]);
+      // その後は通常どおり mtime で判定する
+      expect(await updateRoot(options(dirs.root, index, { quick: true }))).toEqual({
+        added: 0,
+        removed: 0,
+        errors: 0,
+      });
+      expect(index.manifest.directories["new"]).not.toBe("unavailable");
+    } finally {
+      index.close();
+    }
+  });
 
   it("retry retryable errors without file changes", async () => {
     const dirs = newDirs();
