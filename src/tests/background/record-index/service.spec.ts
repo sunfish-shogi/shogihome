@@ -295,6 +295,34 @@ describe("record-index/service", () => {
     }
   });
 
+  it("rebuild invalidated indexes even when automatic updates are disabled", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif("７六歩(77)"));
+    const first = newService(dirs.index).service;
+    first.start();
+    try {
+      expect(first.addRoot(dirs.root, { autoUpdate: false }).ok).toBe(true);
+      await first.waitForIdle();
+      expect(await first.search("tab", InitialPositionSFEN.STANDARD)).toMatchObject({ total: 1 });
+    } finally {
+      await first.close();
+    }
+    // 文字コードの設定が変わったため、インデクスを破棄して作り直す
+    const versions = { zobristVersion: wasm.zobristVersion, parserVersion: wasm.parserVersion };
+    const second = newService(dirs.index, {
+      versions: { ...versions, textDecodingRule: "strict" },
+    }).service;
+    second.start();
+    try {
+      second.scheduleAutoUpdates();
+      await second.waitForIdle();
+      expect(second.getStatus().roots[0]).toMatchObject({ gameCount: 1, rebuilding: false });
+      expect(await second.search("tab", InitialPositionSFEN.STANDARD)).toMatchObject({ total: 1 });
+    } finally {
+      await second.close();
+    }
+  });
+
   it("read-only instance", async () => {
     const dirs = newDirs();
     writeFile(dirs.root, "a.kif", kif("７六歩(77)"));

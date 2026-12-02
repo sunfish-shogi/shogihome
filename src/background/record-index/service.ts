@@ -417,13 +417,15 @@ export class RecordIndexService {
   /**
    * 自動更新を予約する (起動後・前例タブの表示)。
    * 前回の完全スキャンから一定の間隔が経っていれば完全スキャンにする。
+   * 形式の更新などで作り直しが必要なルートは、自動更新が無効でも作り直す
+   * (破棄した内容を手動の再スキャンまで空のままにしないため)。
    * @param minIntervalMs 前回のスキャンからこの時間が経っていないルートは更新しない
    */
   scheduleAutoUpdates(minIntervalMs = 0): void {
     const now = (this.options.now ?? Date.now)();
     const fullInterval = this.options.fullScanIntervalMs ?? DEFAULT_FULL_SCAN_INTERVAL_MS;
     for (const root of this.roots) {
-      if (!root.config.options.autoUpdate || !root.index) {
+      if (!root.index || (!root.config.options.autoUpdate && !root.rebuilding)) {
         continue;
       }
       const manifest = root.index.manifest;
