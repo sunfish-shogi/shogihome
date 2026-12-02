@@ -325,12 +325,28 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
     groups.close();
   }
 
+  /**
+   * 簡易スキャンでも列挙するディレクトリ。
+   * - 書き込みを通知されたファイルのディレクトリ
+   * - 古いパーサーで読み込みに失敗したファイルのディレクトリ (アプリの更新でパーサーを直した場合に、
+   *   ディレクトリの mtime が変わっていなくても読み直すため)
+   */
+  function forceDirectories(): Set<string> {
+    const dirs = new Set([...(options.forceFiles || [])].map(dirOf));
+    for (const error of index.manifest.errors) {
+      if (error.parserVersion < options.parserVersion) {
+        dirs.add(dirOf(error.relPath));
+      }
+    }
+    return dirs;
+  }
+
   async function scanAndFlush(): Promise<UpdateResult> {
     try {
       for await (const dir of scanRoot(options.rootPath, {
         extensions: options.extensions,
         previousDirectories: options.quick ? index.manifest.directories : undefined,
-        forceDirectories: new Set([...(options.forceFiles || [])].map(dirOf)),
+        forceDirectories: forceDirectories(),
         isCanceled: options.isCanceled,
       })) {
         await handleDirectory(dir);

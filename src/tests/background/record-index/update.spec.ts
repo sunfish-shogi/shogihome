@@ -171,10 +171,26 @@ describe("record-index/update", () => {
       const result3 = await updateRoot(options(dirs.root, index, { quick: true }));
       expect(result3).toEqual({ added: 0, removed: 0, errors: 0 });
       // パーサーのバージョンが上がったら、読み込みに失敗したファイルだけを読み直す
+      // (ディレクトリの mtime が変わっていない簡易スキャンでも読み直す)
+      const read: string[] = [];
       const result4 = await updateRoot(
-        options(dirs.root, index, { parserVersion: versions.parserVersion + 1 }),
+        options(dirs.root, index, {
+          quick: true,
+          parserVersion: versions.parserVersion + 1,
+          indexer: async (relPath) => {
+            read.push(relPath);
+            return indexFile(wasm, resolveRelPath(dirs.root, relPath), { autoDetect: true });
+          },
+        }),
       );
       expect(result4).toEqual({ added: 0, removed: 0, errors: 1 });
+      expect(read).toEqual(["broken.kif"]);
+      expect(index.manifest.errors).toEqual([
+        expect.objectContaining({
+          relPath: "broken.kif",
+          parserVersion: versions.parserVersion + 1,
+        }),
+      ]);
     } finally {
       index.close();
     }
