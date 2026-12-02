@@ -12,10 +12,10 @@
     <template v-else>
       <div class="row headers">
         <div class="header">
-          <span v-if="summary">
-            {{ t.nGames(summary.total) }}
-            ({{ t.blackWin }} {{ summary.blackWin }} / {{ t.whiteWin }} {{ summary.whiteWin }} /
-            {{ t.draw }} {{ summary.draw }} / {{ t.unknownResult }} {{ summary.unknown }})
+          <span v-if="displayed">
+            {{ t.nGames(displayed.total) }}
+            ({{ t.blackWin }} {{ displayed.blackWin }} / {{ t.whiteWin }} {{ displayed.whiteWin }} /
+            {{ t.draw }} {{ displayed.draw }} / {{ t.unknownResult }} {{ displayed.unknown }})
           </span>
         </div>
         <div v-if="updatingLabel" class="header">
@@ -27,7 +27,9 @@
         </button>
       </div>
       <div class="column list-area">
-        <div v-if="summary && summary.nextMoves.length" class="next-moves">
+        <!-- 現在の局面の検索結果を待っている間は、前の局面の結果の代わりにメッセージを表示する -->
+        <div v-if="waiting" class="waiting">{{ t.processingPleaseWait }}</div>
+        <div v-if="displayed && displayed.nextMoves.length" class="next-moves">
           <span v-for="(m, i) of nextMoves" :key="i" class="next-move">
             <span>{{ m.label }}</span>
             <span class="next-move-stats">
@@ -36,8 +38,8 @@
             </span>
           </span>
         </div>
-        <div v-if="summary && summary.total === 0" class="message">{{ t.noPrecedents }}</div>
-        <template v-if="summary && summary.total > 0">
+        <div v-if="displayed && displayed.total === 0" class="message">{{ t.noPrecedents }}</div>
+        <template v-if="displayed && displayed.total > 0">
           <div class="row list-header">
             <span class="date">{{ t.gameDate }}</span>
             <span class="black">{{ t.sente }}</span>
@@ -47,7 +49,7 @@
             <span class="path">{{ t.file }}</span>
           </div>
           <div ref="listElement" class="list" @scroll="onScroll">
-            <div class="list-inner" :style="{ height: `${summary.total * rowHeight}px` }">
+            <div class="list-inner" :style="{ height: `${displayed.total * rowHeight}px` }">
               <div
                 v-for="row of visibleRows"
                 :key="row.index"
@@ -108,6 +110,12 @@ const store = useStore();
 const paneID = issueDOMID();
 const recordIndexStore = useRecordIndexStore();
 const summary = ref<PrecedentSearchSummary>();
+/** summary がどの局面の検索結果か (検索に失敗した場合も、その局面を設定する) */
+const resultSFEN = ref<string>();
+/** 現在の局面の検索結果を待っているかどうか */
+const waiting = computed(() => resultSFEN.value !== store.record.position.sfen);
+/** 表示する検索結果 (前の局面の結果は表示しない) */
+const displayed = computed(() => (waiting.value ? undefined : summary.value));
 // 読み込んだページ。どの検索のものかを searchId で区別する
 // (前の検索のページを新しい検索のものとして扱わないようにするため)
 const pages = ref({ searchId: 0, items: new Map<number, PrecedentItem[]>() });
@@ -151,7 +159,7 @@ const updatingLabel = computed(() => {
 
 const nextMoves = computed(() => {
   const position = store.record.position;
-  return (summary.value?.nextMoves || []).slice(0, 50).map((m) => {
+  return (displayed.value?.nextMoves || []).slice(0, 50).map((m) => {
     let label = t.endOfGame;
     if (m.usi) {
       const move = position.createMoveByUSI(m.usi);
@@ -219,18 +227,21 @@ const loadPages = () => {
 const search = async () => {
   timer = undefined;
   const current = ++requestNo;
+  const sfen = store.record.position.sfen;
   if (!visible.value || !recordIndexStore.hasRoots) {
     summary.value = undefined;
+    resultSFEN.value = sfen;
     await api.cancelPrecedentSearch(paneID).catch(() => undefined);
     return;
   }
   try {
-    const result = await api.searchPrecedents(store.record.position.sfen, paneID);
+    const result = await api.searchPrecedents(sfen, paneID);
     // 応答の順番が前後した場合は古い結果を捨てる
     if (current !== requestNo || !result) {
       return;
     }
     summary.value = result;
+    resultSFEN.value = sfen;
     scrollTop.value = 0;
     if (listElement.value) {
       listElement.value.scrollTop = 0;
@@ -239,6 +250,7 @@ const search = async () => {
   } catch (e) {
     if (current === requestNo) {
       summary.value = undefined;
+      resultSFEN.value = sfen;
       useErrorStore().add(e);
     }
   }
@@ -366,6 +378,12 @@ onBeforeUnmount(() => {
   color: var(--text-color);
   background-color: var(--text-bg-color);
   font-size: 12px;
+}
+.waiting {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .message {
   padding: 8px;
