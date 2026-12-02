@@ -487,6 +487,56 @@ describe("record-index/update", () => {
     }
   });
 
+  it("cancel keeps old versions of changed files that failed to be read", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif(0, 0, "旧"));
+    writeFile(dirs.root, "b.kif", kif(1, 0, "旧"));
+    const { index } = RootIndex.open(dirs.index, versions);
+    try {
+      await updateRoot(options(dirs.root, index));
+      // 中身だけを書き換え、a.kif は一時的なエラーで読めず、その後に中断する
+      writeFile(dirs.root, "a.kif", kif(0, 0, "新"));
+      writeFile(dirs.root, "b.kif", kif(1, 0, "新"));
+      let indexed = 0;
+      await expect(
+        updateRoot(
+          options(dirs.root, index, {
+            batchSize: 1,
+            concurrency: 1,
+            indexer: async (relPath) => {
+              indexed++;
+              if (relPath === "a.kif") {
+                return new RetryableIndexError("EIO: i/o error, read");
+              }
+              return indexFile(wasm, resolveRelPath(dirs.root, relPath), { autoDetect: true });
+            },
+            isCanceled: () => indexed >= 1,
+          }),
+        ),
+      ).rejects.toThrow(ScanCanceledError);
+      // エラーは保存されないため、古い棋譜を残す
+      expect(index.manifest.errors).toEqual([]);
+      expect(indexedPaths(index)).toEqual(["a.kif", "b.kif"]);
+
+      // 完了した場合は、エラーを保存して古い棋譜を無効にする
+      const result = await updateRoot(
+        options(dirs.root, index, {
+          indexer: async (relPath) =>
+            relPath === "a.kif"
+              ? new RetryableIndexError("EIO: i/o error, read")
+              : indexFile(wasm, resolveRelPath(dirs.root, relPath), { autoDetect: true }),
+        }),
+      );
+      expect(result).toEqual({ added: 1, removed: 2, errors: 1 });
+      expect(indexedPaths(index)).toEqual(["b.kif"]);
+      expect(index.manifest.errors).toEqual([
+        expect.objectContaining({ relPath: "a.kif", retryable: true }),
+      ]);
+    } finally {
+      index.close();
+    }
+  });
+
   it("file system errors are retryable", async () => {
     const dirs = newDirs();
     const result = await indexFile(wasm, resolveRelPath(dirs.root, "not-exists.kif"), {

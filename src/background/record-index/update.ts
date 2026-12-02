@@ -110,6 +110,12 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
   const now = options.now ?? Date.now;
   const result: UpdateResult = { added: 0, removed: 0, errors: 0 };
   const errors: ManifestError[] = [];
+  /**
+   * 読み込みに失敗したファイルの、置き換える古い棋譜の gameId。
+   * エラーの一覧はスキャンが完了したときだけ保存するため、古い棋譜もそのときまで無効にしない
+   * (途中で中断した場合に、古い棋譜もエラーの記録も無くなって、簡易スキャンで拾えなくなるのを防ぐ)。
+   */
+  const replacedByErrors: number[] = [];
   // ディレクトリ名に "__proto__" などがあっても自身のプロパティになるように、プロトタイプの無いオブジェクトを使う
   const directories: Record<string, string> = Object.create(null);
   let pending: Pending = { files: [], deletedGameIds: [] };
@@ -194,8 +200,9 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
           result.added++;
         }
         // 新しい内容を読み終えたので、置き換える古い棋譜を無効にする
+        // (読み込みに失敗した場合は、エラーを保存するスキャンの完了時に無効にする)
         if (pendingFile.replaces !== undefined) {
-          replacedGameIds.push(pendingFile.replaces);
+          (game instanceof Error ? replacedByErrors : replacedGameIds).push(pendingFile.replaces);
           result.removed++;
         }
         indexedFiles++;
@@ -212,6 +219,7 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
       result.errors++;
     }
     const canceled = options.isCanceled?.() ?? false;
+    const completed = final && !canceled;
     index.commit({
       segment:
         builder.gameCount > 0
@@ -221,13 +229,17 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
               entries: builder.size,
             }
           : undefined,
-      deletedGameIds: [...batch.deletedGameIds, ...replacedGameIds],
+      deletedGameIds: [
+        ...batch.deletedGameIds,
+        ...replacedGameIds,
+        ...(completed ? replacedByErrors : []),
+      ],
       nextGameId,
       // エラーとディレクトリの表は、スキャンが完了したときだけ置き換える
-      errors: final && !canceled ? errors : undefined,
-      directories: final && !canceled ? directories : undefined,
-      lastScanTime: final && !canceled ? now() : undefined,
-      lastFullScanTime: final && !canceled && !options.quick ? now() : undefined,
+      errors: completed ? errors : undefined,
+      directories: completed ? directories : undefined,
+      lastScanTime: completed ? now() : undefined,
+      lastFullScanTime: completed && !options.quick ? now() : undefined,
     });
     if (canceled) {
       throw new ScanCanceledError();
