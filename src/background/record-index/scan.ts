@@ -20,6 +20,12 @@ export type ScannedDirectory = {
    * true の場合、files は空で、直下のファイルは前回から変わっていないものとして扱う。
    */
   unchanged: boolean;
+  /**
+   * 権限や I/O のエラーで読めなかったかどうか (存在しない場合は含めない)。
+   * true の場合、files は空で、このディレクトリとその下は辿らない。
+   * 一時的に読めないだけの場合もあるため、インデクス側では前回の内容を残す。
+   */
+  unavailable: boolean;
   /** 直下の棋譜ファイル (名前順) */
   files: ScannedFile[];
 };
@@ -77,6 +83,12 @@ function knownSubdirectories(previous: Record<string, string>, relDir: string): 
   return names;
 }
 
+/** 存在しないことを表すエラーかどうか (それ以外は権限や I/O のエラー) */
+function isNotFoundError(e: unknown): boolean {
+  const code = (e as NodeJS.ErrnoException | undefined)?.code;
+  return code === "ENOENT" || code === "ENOTDIR";
+}
+
 async function statOrUndefined(file: string): Promise<fs.BigIntStats | undefined> {
   try {
     return await fs.promises.stat(file, { bigint: true });
@@ -106,9 +118,18 @@ export async function* scanRoot(
     }
     const relDir = stack.pop()!;
     const absDir = path.join(rootPath, ...relDir.split("/").filter((s) => s));
-    const dirStat = relDir === "" ? rootStat : await statOrUndefined(absDir);
-    if (!dirStat || !dirStat.isDirectory()) {
-      // 走査の途中で削除されたディレクトリ
+    let dirStat: fs.BigIntStats;
+    try {
+      dirStat = relDir === "" ? rootStat : await fs.promises.stat(absDir, { bigint: true });
+    } catch (e) {
+      if (isNotFoundError(e)) {
+        // 走査の途中で削除されたディレクトリ
+        continue;
+      }
+      yield unavailableDirectory(relDir);
+      continue;
+    }
+    if (!dirStat.isDirectory()) {
       continue;
     }
     const mtimeNs = dirStat.mtimeNs;
@@ -119,7 +140,7 @@ export async function* scanRoot(
       !options.forceDirectories?.has(relDir)
     ) {
       subdirs = knownSubdirectories(previous, relDir);
-      yield { relDir, mtimeNs, unchanged: true, files: [] };
+      yield { relDir, mtimeNs, unchanged: true, unavailable: false, files: [] };
     } else {
       let entries: fs.Dirent[];
       try {
@@ -127,6 +148,9 @@ export async function* scanRoot(
       } catch (e) {
         if (relDir === "") {
           throw new RootUnavailableError(rootPath, e);
+        }
+        if (!isNotFoundError(e)) {
+          yield unavailableDirectory(relDir);
         }
         continue;
       }
@@ -160,7 +184,7 @@ export async function* scanRoot(
           }
         }
       }
-      yield { relDir, mtimeNs, unchanged: false, files };
+      yield { relDir, mtimeNs, unchanged: false, unavailable: false, files };
     }
     // 行きがけ順・名前順にするため、名前の逆順に積む
     subdirs.sort(compareStrings);
@@ -168,4 +192,8 @@ export async function* scanRoot(
       stack.push(joinRelPath(relDir, subdirs[i]));
     }
   }
+}
+
+function unavailableDirectory(relDir: string): ScannedDirectory {
+  return { relDir, mtimeNs: 0n, unchanged: false, unavailable: true, files: [] };
 }

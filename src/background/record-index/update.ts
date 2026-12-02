@@ -237,7 +237,6 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
 
   const groups = new IndexedFileGroups(index.files());
   const handleDirectory = async (dir: ScannedDirectory) => {
-    directories[dir.relDir] = dir.mtimeNs.toString();
     scannedDirectories++;
     // 走査しなかったディレクトリ (削除されたディレクトリ) のファイルは削除する
     while (groups.peekDir() !== undefined && compareDirs(groups.peekDir()!, dir.relDir) < 0) {
@@ -245,6 +244,23 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
         remove(file);
       }
     }
+    if (dir.unavailable) {
+      // 読めなかったディレクトリ (一時的なエラーの場合もある) は、その下も含めて前回の内容を残す
+      for (const [relDir, mtimeNs] of Object.entries(index.manifest.directories)) {
+        if (isSameOrUnder(relDir, dir.relDir)) {
+          directories[relDir] = mtimeNs;
+        }
+      }
+      while (groups.peekDir() !== undefined && isSameOrUnder(groups.peekDir()!, dir.relDir)) {
+        for (const file of dedupe(groups.takeGroup(), remove)) {
+          if (file.error) {
+            errors.push(file.error);
+          }
+        }
+      }
+      return;
+    }
+    directories[dir.relDir] = dir.mtimeNs.toString();
     const group = groups.peekDir() === dir.relDir ? dedupe(groups.takeGroup(), remove) : [];
     if (dir.unchanged) {
       for (const file of group) {
@@ -328,6 +344,11 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
     await flush(true);
     return result;
   }
+}
+
+/** relDir が dir 自身またはその下のディレクトリかどうか */
+function isSameOrUnder(relDir: string, dir: string): boolean {
+  return relDir === dir || relDir.startsWith(`${dir}/`);
 }
 
 /**
