@@ -32,10 +32,7 @@
         <div v-if="displayed && displayed.nextMoves.length" class="next-moves">
           <span v-for="(m, i) of nextMoves" :key="i" class="next-move">
             <span>{{ m.label }}</span>
-            <span class="next-move-stats">
-              {{ t.nGames(m.count) }}
-              <template v-if="m.winRate !== undefined">{{ m.winRate }}%</template>
-            </span>
+            <span class="next-move-stats">{{ t.nGames(m.count) }}</span>
           </span>
         </div>
         <div v-if="displayed && displayed.total === 0" class="message">{{ t.noPrecedents }}</div>
@@ -76,7 +73,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { Color, formatMove } from "tsshogi";
+import { formatMove } from "tsshogi";
 import { t } from "@/common/i18n";
 import { RectSize } from "@/common/assets/geometry.js";
 import {
@@ -165,14 +162,7 @@ const nextMoves = computed(() => {
       const move = position.createMoveByUSI(m.usi);
       label = move ? formatMove(position, move) : m.usi;
     }
-    // 次の手ごとの勝率は、その局面の手番側から見た値
-    const decided = m.blackWin + m.whiteWin;
-    const wins = position.color === Color.BLACK ? m.blackWin : m.whiteWin;
-    return {
-      label,
-      count: m.count,
-      winRate: decided > 0 && m.usi ? Math.round((wins / decided) * 100) : undefined,
-    };
+    return { label, count: m.count };
   });
 });
 

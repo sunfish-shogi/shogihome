@@ -145,6 +145,8 @@ describe("PrecedentsView", () => {
     await flushPromises();
     expect(wrapper.find(".waiting").exists()).toBe(false);
     expect(wrapper.find(".next-move").text()).toContain("７六歩");
+    // 次の手ごとには局数だけを表示し、勝率 (パーセンテージ) は表示しない
+    expect(wrapper.find(".next-move-stats").text()).toBe(t.nGames(2));
     expect(wrapper.findAll(".list-item .black").map((e) => e.text())).toEqual(["A1", "A2"]);
 
     // 局面を進めると、結果が届くまで前の局面の結果 (USI に変換できない次の手を含む) を表示しない
