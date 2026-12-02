@@ -2,7 +2,7 @@
   <DialogFrame limited @cancel="onClose">
     <div class="title">{{ t.recordDatabase }}</div>
     <div v-if="!status.writable" class="form-group warning">
-      {{ t.recordDatabaseIsReadOnly }}
+      <div class="note">{{ t.recordDatabaseIsReadOnly }}</div>
     </div>
     <div class="form-group scroll roots">
       <div v-if="status.roots.length === 0">{{ t.noRecordDatabaseFolders }}</div>
@@ -225,9 +225,6 @@ const onClose = () => {
   max-width: calc(100vw - 80px);
   min-height: 120px;
   max-height: 60vh;
-}
-.warning {
-  color: var(--text-color-danger);
 }
 table {
   width: 100%;
