@@ -1,6 +1,6 @@
 import { reactive, UnwrapNestedRefs } from "vue";
 import { RecordIndexStatus } from "@/common/record-index.js";
-import api, { isNative } from "@/renderer/ipc/api.js";
+import api from "@/renderer/ipc/api.js";
 import { useErrorStore } from "./error.js";
 
 // 棋譜インデクス (前例検索) の状態。background から届く (ipc/setup.ts)。
@@ -27,9 +27,6 @@ export class RecordIndexStore {
   }
 
   async refresh(): Promise<void> {
-    if (!isNative()) {
-      return;
-    }
     try {
       this.updateStatus(await api.getRecordIndexStatus());
     } catch (e) {

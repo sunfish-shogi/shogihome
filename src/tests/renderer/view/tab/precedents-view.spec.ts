@@ -75,6 +75,7 @@ describe("PrecedentsView", () => {
   it("does not keep pages of a previous search", async () => {
     mockAPI.cancelPrecedentSearch.mockResolvedValue();
     mockAPI.requestRecordIndexAutoUpdate.mockResolvedValue();
+    mockAPI.getRecordIndexStatus.mockResolvedValue(status(1));
     let resolveSecond: (s: PrecedentSearchSummary) => void = () => {};
     mockAPI.searchPrecedents
       .mockResolvedValueOnce(summary(1))

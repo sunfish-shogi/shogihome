@@ -60,7 +60,7 @@
             Tab.CHART,
             Tab.PERCENTAGE_CHART,
             Tab.MONITOR,
-            ...(isNative() ? [Tab.PRECEDENTS] : []),
+            Tab.PRECEDENTS,
           ]"
           :active-tab="appSettings.tab"
           :display-minimize-toggle="true"
@@ -80,13 +80,7 @@
             <TabPane
               class="full"
               :size="tabPaneSize"
-              :visible-tabs="[
-                Tab.RECORD_INFO,
-                Tab.SEARCH,
-                Tab.PV,
-                Tab.MONITOR,
-                ...(isNative() ? [Tab.PRECEDENTS] : []),
-              ]"
+              :visible-tabs="[Tab.RECORD_INFO, Tab.SEARCH, Tab.PV, Tab.MONITOR, Tab.PRECEDENTS]"
               :active-tab="appSettings.tab"
               @on-change-tab="onChangeTab"
             />
@@ -136,7 +130,7 @@ import ControlPane, { ControlGroup } from "./ControlPane.vue";
 import { RectSize } from "@/common/assets/geometry";
 import { AppSettingsUpdate, Tab, TabPaneType } from "@/common/settings/app";
 import { BoardLayoutType } from "@/common/settings/layout";
-import api, { isNative } from "@/renderer/ipc/api";
+import api from "@/renderer/ipc/api";
 import { LogLevel } from "@/common/log";
 import { toString } from "@/common/helpers/string";
 import { Lazy } from "@/common/helpers/lazy";

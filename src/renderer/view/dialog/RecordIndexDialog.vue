@@ -149,7 +149,14 @@ const resultMessage = (result: AddRecordIndexRootResult): string | undefined => 
 };
 
 const addFolder = async () => {
-  const path = await api.showSelectDirectoryDialog();
+  let path: string;
+  try {
+    path = await api.showSelectDirectoryDialog();
+  } catch (e) {
+    // Web 版ではここでエラーになる
+    useErrorStore().add(e);
+    return;
+  }
   if (!path) {
     return;
   }

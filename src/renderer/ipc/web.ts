@@ -32,6 +32,7 @@ import { basename } from "@/renderer/helpers/path.js";
 import { ProcessArgs } from "@/common/ipc/process";
 import { BookFormat } from "@/common/book.js";
 import { hasMobileQueryParam } from "@/renderer/helpers/env.js";
+import { RecordIndexStatus } from "@/common/record-index.js";
 
 // モバイルウェブ版では軽量エンジンと人が対局する専用メニューがあるため、
 // 軽量エンジンの着手を 500ms まで強制的に遅らせる。
@@ -363,8 +364,23 @@ export const webAPI: Bridge = {
   async convertRecordFiles(): Promise<string> {
     throw new Error(t.thisFeatureNotAvailableOnWebApp);
   },
-  async recordIndexCall(): Promise<string> {
-    throw new Error(t.thisFeatureNotAvailableOnWebApp);
+  async recordIndexCall(method: string): Promise<string> {
+    // 前例の UI はデスクトップ版と同じに表示し、フォルダが登録されていない状態として振る舞う。
+    // フォルダの登録などの操作はエラーにする。
+    switch (method) {
+      case "getStatus":
+        return JSON.stringify({ writable: true, roots: [] } as RecordIndexStatus);
+      case "getErrors":
+      case "getPage":
+        return "[]";
+      case "search":
+        return "";
+      case "cancelSearch":
+      case "scheduleAutoUpdates":
+        return "";
+      default:
+        throw new Error(t.thisFeatureNotAvailableOnWebApp);
+    }
   },
   async openPrecedent(): Promise<void> {
     throw new Error(t.thisFeatureNotAvailableOnWebApp);
