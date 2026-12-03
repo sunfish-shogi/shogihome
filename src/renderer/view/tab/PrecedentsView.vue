@@ -15,7 +15,7 @@
           <span v-if="displayed">
             {{ t.nGames(displayed.total) }}
             ({{ t.blackWin }} {{ displayed.blackWin }} / {{ t.whiteWin }} {{ displayed.whiteWin }} /
-            {{ t.draw }} {{ displayed.draw }} / {{ t.unknownResult }} {{ displayed.unknown }})
+            {{ t.draw }} {{ displayed.draw }} / {{ t.unknown }} {{ displayed.unknown }})
           </span>
         </div>
         <div v-if="updatingLabel" class="header">
@@ -289,7 +289,7 @@ const onManage = () => {
 
 const formatDate = (date?: number) => {
   if (date === undefined) {
-    return t.dateUnknown;
+    return t.unknown;
   }
   const d = new Date(date * 24 * 60 * 60 * 1000);
   const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
@@ -306,7 +306,7 @@ const formatResult = (result: PrecedentGameResult) => {
     case PrecedentGameResult.DRAW:
       return t.draw;
     default:
-      return t.unknownResult;
+      return t.unknown;
   }
 };
 
