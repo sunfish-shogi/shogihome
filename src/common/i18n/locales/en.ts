@@ -741,8 +741,6 @@ export const en: Texts = {
   staticRook: "Static Rook",
   rangingRook: "Ranging Rook",
   recordDatabase: "Record Database",
-  manageRecordDatabaseFolders: "Manage Folders",
-  searchPrecedents: "Search Precedents",
   precedents: "Precedents",
   addFolder: "Add Folder",
   rescan: "Rescan",

@@ -741,8 +741,6 @@ export const ja: Texts = {
   staticRook: "居飛車",
   rangingRook: "振り飛車",
   recordDatabase: "棋譜データベース",
-  manageRecordDatabaseFolders: "フォルダの管理",
-  searchPrecedents: "前例を検索",
   precedents: "前例",
   addFolder: "フォルダを追加",
   rescan: "再スキャン",

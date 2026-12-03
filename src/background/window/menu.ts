@@ -118,15 +118,6 @@ function createMenuTemplate(window: BrowserWindow) {
         ),
         { type: "separator" },
         menuItem(t.batchConversion, MenuEvent.BATCH_CONVERSION, [AppState.NORMAL]),
-        {
-          label: t.recordDatabase,
-          submenu: [
-            menuItem(t.manageRecordDatabaseFolders, MenuEvent.RECORD_INDEX_DIALOG, [
-              AppState.NORMAL,
-            ]),
-            menuItem(t.searchPrecedents, MenuEvent.SEARCH_PRECEDENTS, null),
-          ],
-        },
         menuItem(t.share, MenuEvent.SHARE, [AppState.NORMAL]),
         menuItem(
           t.exportPositionDiagram,
@@ -443,6 +434,7 @@ function createMenuTemplate(window: BrowserWindow) {
       submenu: [
         menuItem(t.appSettings, MenuEvent.APP_SETTINGS_DIALOG, null, "CmdOrCtrl+,"),
         menuItem(t.manageEngines, MenuEvent.USI_ENGINES_DIALOG, [AppState.NORMAL], "CmdOrCtrl+."),
+        menuItem(t.recordDatabase, MenuEvent.RECORD_INDEX_DIALOG, [AppState.NORMAL]),
       ],
     },
     {

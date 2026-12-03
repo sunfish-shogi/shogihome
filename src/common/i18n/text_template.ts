@@ -728,8 +728,6 @@ export type Texts = {
   staticRook: string;
   rangingRook: string;
   recordDatabase: string;
-  manageRecordDatabaseFolders: string;
-  searchPrecedents: string;
   precedents: string;
   addFolder: string;
   rescan: string;

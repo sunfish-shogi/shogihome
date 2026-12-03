@@ -756,8 +756,6 @@ export const vi: Texts = {
   staticRook: "Cư Phi Xa",
   rangingRook: "Chấn Phi Xa",
   recordDatabase: "棋譜データベース", // TODO: Translate
-  manageRecordDatabaseFolders: "フォルダの管理", // TODO: Translate
-  searchPrecedents: "前例を検索", // TODO: Translate
   precedents: "前例", // TODO: Translate
   addFolder: "フォルダを追加", // TODO: Translate
   rescan: "再スキャン", // TODO: Translate
