@@ -22,8 +22,9 @@
           <span>{{ updatingLabel }}</span>
         </div>
         <div class="grow" />
-        <button class="manage" :title="t.manageRecordDatabaseFolders" @click="onManage">
+        <button @click="onManage">
           <Icon :icon="IconType.SETTINGS" />
+          <span>{{ t.settings }}</span>
         </button>
       </div>
       <div class="column list-area">
@@ -335,6 +336,19 @@ onBeforeUnmount(() => {
 .root {
   background-color: var(--active-tab-bg-color);
 }
+button {
+  margin: 0px 0px 1px 0px;
+  padding: 1px 5px 1px 2px;
+  height: 22px;
+  border-radius: 7px;
+  vertical-align: middle;
+}
+.icon {
+  height: 18px;
+}
+button span {
+  line-height: 19px;
+}
 .headers {
   flex: none;
   width: 100%;
@@ -355,11 +369,6 @@ onBeforeUnmount(() => {
 }
 .grow {
   flex: 1;
-}
-.manage {
-  margin: 1px 2px 1px 0;
-  height: 20px;
-  padding: 0 4px;
 }
 .list-area {
   flex: 1 1 0;

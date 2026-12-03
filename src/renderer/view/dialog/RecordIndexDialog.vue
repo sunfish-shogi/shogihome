@@ -48,7 +48,7 @@
             </td>
             <td class="buttons">
               <button
-                class="thin icon-button"
+                class="icon-button"
                 :title="t.rescan"
                 :disabled="!status.writable"
                 @click="rescan(root)"
@@ -56,7 +56,7 @@
                 <Icon :icon="IconType.REFRESH" />
               </button>
               <button
-                class="thin icon-button"
+                class="icon-button"
                 :title="t.remove"
                 :disabled="!status.writable"
                 @click="remove(root)"
@@ -100,7 +100,7 @@ const store = useStore();
 const recordIndexStore = useRecordIndexStore();
 const status = computed(() => recordIndexStore.status);
 /** トグルの高さ (文字の高さに合わせる) */
-const toggleHeight = 14;
+const toggleHeight = 18;
 
 onMounted(() => {
   recordIndexStore.refresh();
@@ -225,6 +225,7 @@ const onClose = () => {
   max-width: calc(100vw - 80px);
   min-height: 120px;
   max-height: 60vh;
+  font-size: 0.9em;
 }
 table {
   width: 100%;
@@ -235,16 +236,15 @@ table {
   width: 9.5em;
 }
 .col-toggle {
-  width: 8em;
+  width: 6em;
 }
 .col-buttons {
-  width: 5em;
+  width: 6em;
 }
 th {
   padding: 0 8px 5px 0;
   text-align: left;
   vertical-align: bottom;
-  font-size: 0.9em;
 }
 td {
   vertical-align: middle;
@@ -279,9 +279,8 @@ td:last-child {
 /* アイコンのボタンは文字と同じくらいの高さにする */
 .icon-button {
   min-width: 0;
-  width: 2em;
-  height: 1.5em;
-  padding: 0;
+  height: 1.8em;
+  padding: 0 5px;
   vertical-align: middle;
 }
 .icon-button .icon {
