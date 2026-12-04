@@ -40,7 +40,7 @@ import {
 import { USIEngine, USIEngineLaunchOptions, USIEngines } from "@/common/settings/usi.js";
 import { MenuEvent } from "@/common/control/menu.js";
 import { USIInfoCommand } from "@/common/game/usi.js";
-import { AppState, ResearchState } from "@/common/control/state.js";
+import { AppState, isEngineBusy, ResearchState } from "@/common/control/state.js";
 import {
   gameover as usiGameover,
   getUSIEngineInfo as usiGetUSIEngineInfo,
@@ -175,21 +175,6 @@ getRecordIndexHost().onStatus((status) => {
     mainWindow.webContents.send(Renderer.UPDATE_RECORD_INDEX_STATUS, JSON.stringify(status));
   }
 });
-
-/** エンジンを使う状態 (棋譜インデクスの自動更新を一時停止する。specs/record-index.md) */
-function isEngineBusy(state: AppState, researchState: ResearchState): boolean {
-  switch (state) {
-    case AppState.GAME:
-    case AppState.PARALLEL_GAME:
-    case AppState.CSA_GAME:
-    case AppState.ANALYSIS:
-    case AppState.BATCH_ANALYSIS:
-    case AppState.MATE_SEARCH:
-    case AppState.NEXT_MOVE_GENERATION:
-      return true;
-  }
-  return researchState === ResearchState.RUNNING;
-}
 
 export function getAppState(): AppState {
   return appState;

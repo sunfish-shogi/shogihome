@@ -35,3 +35,51 @@ export enum ResearchState {
   STARTUP_DIALOG = "startupDialog",
   RUNNING = "running",
 }
+
+/**
+ * 各 AppState でエンジンを使うかどうか (棋譜インデクスの自動更新を一時停止するために使う。specs/record-index.md)。
+ * AppState に値を追加したときに判断を漏らさないよう、全ての値を列挙する (列挙が足りないと型エラーになる)。
+ */
+const engineBusyAppStates: Record<AppState, boolean> = {
+  [AppState.NORMAL]: false,
+  [AppState.PASTE_DIALOG]: false,
+  [AppState.POSITION_EDITING_DIALOG]: false,
+  [AppState.EXPORT_POSITION_IMAGE_DIALOG]: false,
+  [AppState.GAME_DIALOG]: false,
+  [AppState.GAME]: true,
+  [AppState.PARALLEL_GAME]: true,
+  [AppState.CSA_GAME_DIALOG]: false,
+  [AppState.CSA_GAME]: true,
+  [AppState.ANALYSIS]: true,
+  [AppState.ANALYSIS_DIALOG]: false,
+  [AppState.BATCH_ANALYSIS]: true,
+  [AppState.MATE_SEARCH]: true,
+  [AppState.MATE_SEARCH_DIALOG]: false,
+  [AppState.USI_ENGINES_DIALOG]: false,
+  [AppState.RECORD_FILE_HISTORY_DIALOG]: false,
+  [AppState.BATCH_CONVERSION_DIALOG]: false,
+  [AppState.RECORD_INDEX_DIALOG]: false,
+  [AppState.LAUNCH_USI_ENGINE_DIALOG]: false,
+  [AppState.CONNECT_TO_CSA_SERVER_DIALOG]: false,
+  [AppState.LOAD_REMOTE_FILE_DIALOG]: false,
+  [AppState.SHARE_DIALOG]: false,
+  [AppState.ADD_BOOK_MOVES_DIALOG]: false,
+  [AppState.RESET_BOOK_DIALOG]: false,
+  [AppState.BOOK_PROPERTIES_DIALOG]: false,
+  [AppState.SEARCH_DUPLICATE_POSITIONS_DIALOG]: false,
+  [AppState.ELAPSED_TIME_CHART_DIALOG]: false,
+  [AppState.NEXT_MOVE_GENERATION_DIALOG]: false,
+  [AppState.NEXT_MOVE_GENERATION]: true,
+};
+
+/** 各 ResearchState でエンジンを使うかどうか (engineBusyAppStates と同じく全ての値を列挙する) */
+const engineBusyResearchStates: Record<ResearchState, boolean> = {
+  [ResearchState.IDLE]: false,
+  [ResearchState.STARTUP_DIALOG]: false,
+  [ResearchState.RUNNING]: true,
+};
+
+/** エンジンを使っている状態かどうか */
+export function isEngineBusy(appState: AppState, researchState: ResearchState): boolean {
+  return engineBusyAppStates[appState] || engineBusyResearchStates[researchState];
+}
