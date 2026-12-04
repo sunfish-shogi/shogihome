@@ -434,6 +434,7 @@ function createMenuTemplate(window: BrowserWindow) {
       submenu: [
         menuItem(t.appSettings, MenuEvent.APP_SETTINGS_DIALOG, null, "CmdOrCtrl+,"),
         menuItem(t.manageEngines, MenuEvent.USI_ENGINES_DIALOG, [AppState.NORMAL], "CmdOrCtrl+."),
+        menuItem(t.recordDatabase, MenuEvent.RECORD_INDEX_DIALOG, [AppState.NORMAL]),
       ],
     },
     {

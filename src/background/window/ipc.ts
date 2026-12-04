@@ -40,7 +40,7 @@ import {
 import { USIEngine, USIEngineLaunchOptions, USIEngines } from "@/common/settings/usi.js";
 import { MenuEvent } from "@/common/control/menu.js";
 import { USIInfoCommand } from "@/common/game/usi.js";
-import { AppState, ResearchState } from "@/common/control/state.js";
+import { AppState, isEngineBusy, ResearchState } from "@/common/control/state.js";
 import {
   gameover as usiGameover,
   getUSIEngineInfo as usiGetUSIEngineInfo,
@@ -103,11 +103,11 @@ import {
 import { cropPieceImage } from "@/background/image/cropper.js";
 import { getRelativeEnginePath, resolveEnginePath } from "@/background/usi/path.js";
 import { fileURLToPath, validateWebURL } from "@/background/helpers/url.js";
-import { AppSettingsUpdate, TextDecodingRule } from "@/common/settings/app.js";
+import { AppSettings, AppSettingsUpdate, TextDecodingRule } from "@/common/settings/app.js";
 import { CustomImageType, getCustomImageExtensions } from "@/common/settings/image.js";
 import { convertRecordFiles } from "@/background/file/conversion.js";
 import { listRecordFiles } from "@/background/file/list.js";
-import { BatchConversionSettings } from "@/common/settings/conversion.js";
+import { BatchConversionSettings, DestinationType } from "@/common/settings/conversion.js";
 import {
   addHistory,
   clearHistory,
@@ -156,6 +156,9 @@ import { loadUSIEngineMeta } from "@/background/usi/metadata.js";
 import { Lazy } from "@/common/helpers/lazy.js";
 import { USIEngineStatsEntry } from "@/background/stats/types.js";
 import { updateUSIEngineStats } from "@/background/stats/persistence.js";
+import { getRecordIndexHost } from "@/background/record-index/process.js";
+import { RecordIndexMethod } from "@/background/record-index/protocol.js";
+import { openPrecedentInNewInstance, verifyPrecedent } from "@/background/record-index/open.js";
 
 const isWindows = process.platform === "win32";
 
@@ -166,6 +169,12 @@ let closable = false;
 export function setupIPC(win: BrowserWindow): void {
   mainWindow = win;
 }
+
+getRecordIndexHost().onStatus((status) => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(Renderer.UPDATE_RECORD_INDEX_STATUS, JSON.stringify(status));
+  }
+});
 
 export function getAppState(): AppState {
   return appState;
@@ -204,6 +213,7 @@ ipcMain.on(
       `change app state: AppState=${state} ResearchState=${researchState} BusyState=${busy}`,
     );
     appState = state;
+    getRecordIndexHost().setEngineBusy(isEngineBusy(state, researchState));
     for (const handler of onUpdateAppStateHandlers) {
       handler(state, busy);
     }
@@ -367,6 +377,8 @@ ipcMain.handle(
     const dir = path.dirname(filePath);
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(filePath, data);
+    // 棋譜インデクスに反映する (保存処理そのものには影響させない)
+    getRecordIndexHost().callIfRunning("notifySaved", path.resolve(filePath));
   },
 );
 
@@ -463,7 +475,108 @@ ipcMain.handle(Background.COPY_CAPTURE_TO_CLIPBOARD, async (event, json: string)
 ipcMain.handle(Background.CONVERT_RECORD_FILES, async (event, json: string): Promise<string> => {
   validateIPCSender(event.senderFrame);
   const settings = JSON.parse(json) as BatchConversionSettings;
-  return JSON.stringify(await convertRecordFiles(settings, sendProgress));
+  const result = await convertRecordFiles(settings, sendProgress);
+  // 棋譜インデクスに反映する (書き込んだディレクトリをまとめて通知する)
+  const destinationDir =
+    settings.destinationType === DestinationType.DIRECTORY
+      ? settings.destination
+      : path.dirname(settings.destination);
+  getRecordIndexHost().callIfRunning("notifyDirectoryWritten", path.resolve(destinationDir));
+  return JSON.stringify(result);
+});
+
+// 棋譜インデクス (前例検索)。renderer から呼び出せるメソッドを限定する。
+const recordIndexRendererMethods: Set<string> = new Set<RecordIndexMethod>([
+  "getStatus",
+  "getErrors",
+  "addRoot",
+  "removeRoot",
+  "setRootOptions",
+  "rescan",
+  "scheduleAutoUpdates",
+  "search",
+  "getPage",
+  "cancelSearch",
+]);
+/** 前例タブを表示したときに、前回のスキャンからこの時間が経っていれば簡易スキャンする */
+const RECORD_INDEX_TAB_UPDATE_INTERVAL_MS = 10 * 60 * 1000;
+/** webContents ごとの、検索セッションの持ち主 (前例の部品ごと) の一覧 */
+const recordIndexOwners = new Map<number, Set<string>>();
+
+ipcMain.handle(
+  Background.RECORD_INDEX_CALL,
+  async (event, method: string, json: string): Promise<string> => {
+    validateIPCSender(event.senderFrame);
+    if (!recordIndexRendererMethods.has(method)) {
+      throw new Error(`invalid record index method: ${method}`);
+    }
+    const host = getRecordIndexHost();
+    const args = JSON.parse(json) as unknown[];
+    // 検索セッションは前例の部品ごとに 1 つ。部品の ID は search・cancelSearch の引数で渡される。
+    // カスタムレイアウトでは 1 つのウィンドウに前例の部品が複数ある場合があるため、webContents と組み合わせる。
+    const senderID = event.sender.id;
+    const ownerOf = (paneID: unknown) => `${senderID}:${String(paneID)}`;
+    let owners = recordIndexOwners.get(senderID);
+    if (!owners) {
+      const created = new Set<string>();
+      owners = created;
+      recordIndexOwners.set(senderID, created);
+      event.sender.once("destroyed", () => {
+        recordIndexOwners.delete(senderID);
+        for (const owner of created) {
+          host.callIfRunning("cancelSearch", owner);
+        }
+      });
+    }
+    // ルートが 1 つも無ければホストは起動しない
+    await host.startIfNeeded();
+    switch (method) {
+      case "getStatus":
+        return JSON.stringify(host.running ? await host.call("getStatus") : host.getLastStatus());
+      case "scheduleAutoUpdates":
+        host.callIfRunning("scheduleAutoUpdates", RECORD_INDEX_TAB_UPDATE_INTERVAL_MS);
+        return "null";
+      case "search": {
+        if (!host.running) {
+          return "";
+        }
+        const owner = ownerOf(args[1]);
+        owners.add(owner);
+        const result = await host.call("search", owner, args[0] as string);
+        if (result instanceof Error) {
+          throw result;
+        }
+        return result ? JSON.stringify(result) : "";
+      }
+      case "cancelSearch":
+        owners.delete(ownerOf(args[0]));
+        host.callIfRunning("cancelSearch", ownerOf(args[0]));
+        return "null";
+      default: {
+        const result = await (
+          host.call as (method: RecordIndexMethod, ...args: unknown[]) => Promise<unknown>
+        )(method as RecordIndexMethod, ...args);
+        return JSON.stringify(result ?? null);
+      }
+    }
+  },
+);
+
+// 前例の棋譜を、該当する手数で新しい ShogiHome で開く (specs/record-index.md の「前例を開く」)
+ipcMain.handle(Background.OPEN_PRECEDENT, async (event, searchId: number, index: number) => {
+  validateIPCSender(event.senderFrame);
+  const host = getRecordIndexHost();
+  const location = await host.call("getLocation", searchId, index);
+  if (!location) {
+    throw new Error("the precedent is no longer available");
+  }
+  const error = await verifyPrecedent(location);
+  if (error) {
+    // インデクスが古いため、そのファイルを読み直す
+    host.callIfRunning("notifySaved", location.path);
+    throw error;
+  }
+  openPrecedentInNewInstance(location);
 });
 
 ipcMain.handle(Background.LIST_RECORD_FILES, async (event, json: string): Promise<string> => {
@@ -574,9 +687,18 @@ ipcMain.on(Background.SAVE_APP_SETTINGS, (event, json: string) => {
   validateIPCSender(event.senderFrame);
   getAppLogger().debug("save app settings");
   appSettingsLazySaver.after(() => {
-    saveAppSettings(JSON.parse(json)).catch((e) => {
-      sendError(new Error(`failed to save app settings: ${e}`));
-    });
+    const settings = JSON.parse(json) as AppSettings;
+    loadAppSettings()
+      .then(async (previous) => {
+        await saveAppSettings(settings);
+        // 文字コードの規則が変わったら、棋譜インデクスホストを起動し直して反映する
+        if (previous.textDecodingRule !== settings.textDecodingRule) {
+          await getRecordIndexHost().restart();
+        }
+      })
+      .catch((e) => {
+        sendError(new Error(`failed to save app settings: ${e}`));
+      });
   }, 500);
 });
 

@@ -27,5 +27,6 @@ pnpm-debug.log*
 
 settings.local.json
 
-# Rust build output (wasm/book)
-/wasm/book/target
+# Rust build output (wasm/)
+/wasm/target
+/wasm/*/target

@@ -37,6 +37,8 @@ export enum Background {
   LOAD_BATCH_ANALYSIS_SETTINGS = "loadBatchAnalysisSettings",
   SAVE_BATCH_ANALYSIS_SETTINGS = "saveBatchAnalysisSettings",
   LIST_RECORD_FILES = "listRecordFiles",
+  RECORD_INDEX_CALL = "recordIndexCall",
+  OPEN_PRECEDENT = "openPrecedent",
   LOAD_GAME_SETTINGS = "loadGameSettings",
   SAVE_GAME_SETTINGS = "saveGameSettings",
   LOAD_CSA_GAME_SETTINGS_HISTORY = "loadCSAGameSettingsHistory",
@@ -138,4 +140,5 @@ export enum Renderer {
   PROMPT_COMMAND = "promptCommand",
   UPDATE_LAYOUT_PROFILE = "updateLayoutProfile",
   PROGRESS = "progress",
+  UPDATE_RECORD_INDEX_STATUS = "updateRecordIndexStatus",
 }

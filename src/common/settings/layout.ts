@@ -95,6 +95,10 @@ type ElapsedTimeChart = {
   showLegend?: boolean;
 };
 
+type Precedents = {
+  type: "Precedents";
+};
+
 export type UIComponent = UIComponentCommon &
   (
     | Board
@@ -108,6 +112,7 @@ export type UIComponent = UIComponentCommon &
     | ControlGroup2
     | SimpleBoard
     | ElapsedTimeChart
+    | Precedents
   );
 
 export enum DialogPosition {

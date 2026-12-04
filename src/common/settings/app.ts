@@ -114,6 +114,7 @@ export enum Tab {
   CHART = "chart",
   PERCENTAGE_CHART = "percentageChart",
   MONITOR = "monitor",
+  PRECEDENTS = "precedents",
   INVISIBLE = "invisible", // Deprecated
 }
 

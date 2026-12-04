@@ -740,6 +740,15 @@ export const ja: Texts = {
   beginner: "初心者",
   staticRook: "居飛車",
   rangingRook: "振り飛車",
+  recordDatabase: "棋譜データベース",
+  precedents: "前例",
+  addFolder: "フォルダを追加",
+  rescan: "再スキャン",
+  automaticUpdate: "自動更新",
+  updating: "更新中",
+  lastUpdatedAt: "最終更新",
+  result: "結果",
+  endOfGame: "終局",
   pleaseSelectEngines: "エンジンを選択してください。",
   thisItemCannotBeMerged: "この項目はマージできません。",
   tryingToConnectAndLoginToCSAServer: "CSAサーバーへの接続とログインを試みています。",
@@ -937,6 +946,15 @@ export const ja: Texts = {
   aiPerformanceMayDegrade: "AIの性能が低下する可能性があります。",
   yourPCMayBecomeSlow: "PCの動作が重くなる可能性があります。",
   increasingItMayImproveAIPerformance: "大きくすることでAIの性能が向上する可能性があります。",
+  noPrecedents: "前例はありません。",
+  noRecordDatabaseFolders:
+    "フォルダが登録されていません。棋譜のあるフォルダを登録すると、現在の局面の前例を検索できます。",
+  recordDatabaseIsReadOnly:
+    "別の ShogiHome が棋譜データベースを更新しています。この画面では閲覧のみできます。",
+  folderAlreadyRegistered: "このフォルダは既に登録されています。",
+  folderNotFound: "フォルダが見つかりません。",
+  precedentPositionNotFound: "該当する局面が見つかりません。棋譜が変更された可能性があります。",
+  precedentFileNotFound: "棋譜ファイルが見つかりません。",
   totalNumber: (n: number) => `合計 ${n} 件`,
   number: (n: number) => `${n} 件`,
   tryToReloginToCSAServerNSecondsLater: (n) => `CSAサーバーへのログインを${n}秒後に再試行します。`,
@@ -1008,4 +1026,11 @@ export const ja: Texts = {
   settingsFileCorruptedMovedAndReset(path: string, backupPath: string): string {
     return `設定ファイル ${path} が破損していたため読み込めませんでした。壊れたファイルは ${backupPath} に移動し、既定の設定を使用します。`;
   },
+  areYouSureWantToRemoveRecordDatabaseFolder: (path: string) =>
+    `フォルダ ${path} の登録を解除しますか？このフォルダのインデクスは削除されます (棋譜ファイルは削除されません)。`,
+  folderIsInsideRegisteredFolder: (path: string) =>
+    `登録済みのフォルダ ${path} の中にあるため登録できません。`,
+  folderContainsRegisteredFolders: (paths: string) =>
+    `登録済みのフォルダ (${paths}) を含んでいます。それらの登録を解除して、このフォルダを登録しますか？`,
+  nGames: (n: number) => `${n}局`,
 };

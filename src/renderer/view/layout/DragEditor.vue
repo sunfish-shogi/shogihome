@@ -88,6 +88,8 @@ function labelOf(type: UIComponent["type"]): string {
       return t.bookStyleDiagram;
     case "ElapsedTimeChart":
       return t.elapsedTimeChart;
+    case "Precedents":
+      return t.precedents;
   }
 }
 

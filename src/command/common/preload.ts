@@ -168,6 +168,15 @@ const bridge: Bridge = {
   async listRecordFiles(): Promise<string> {
     throw new Error("This feature is not available on command line tool");
   },
+  async recordIndexCall(): Promise<string> {
+    throw new Error("This feature is not available on command line tool");
+  },
+  async openPrecedent(): Promise<void> {
+    throw new Error("This feature is not available on command line tool");
+  },
+  onUpdateRecordIndexStatus(): void {
+    // Do Nothing
+  },
   async showSelectSFENDialog(): Promise<string> {
     throw new Error("This feature is not available on command line tool");
   },

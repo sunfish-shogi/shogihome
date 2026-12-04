@@ -1,0 +1,516 @@
+import fs from "node:fs";
+import path from "node:path";
+import { InitialPositionSFEN } from "tsshogi";
+import { getRecordIndexWasmPath, getTempPathForTesting } from "@/background/proc/env.js";
+import { RecordIndexWasm } from "@/background/record-index/wasm.js";
+import { indexFile, resolveRelPath } from "@/background/record-index/indexer.js";
+import { RecordIndexService, ServiceOptions } from "@/background/record-index/service.js";
+import { readLatestManifest } from "@/background/record-index/manifest.js";
+import { RootSnapshot } from "@/background/record-index/root.js";
+import {
+  AddRecordIndexRootErrorType,
+  defaultRecordIndexRootOptions,
+  RecordIndexRootState,
+  RecordIndexStatus,
+} from "@/common/record-index.js";
+
+const wasm = new RecordIndexWasm(getRecordIndexWasmPath());
+
+let testNo = 0;
+function newDirs() {
+  testNo++;
+  const base = path.join(getTempPathForTesting(), "record-index/service", `${testNo}`);
+  const root = path.join(base, "root");
+  const index = path.join(base, "index");
+  fs.mkdirSync(root, { recursive: true });
+  return { base, root, index };
+}
+
+function kif(first: string, black = "先手"): string {
+  return `先手：${black}\n後手：後手\n   1 ${first}\n   2 ３四歩(33)\n   3 投了\n`;
+}
+
+function writeFile(root: string, relPath: string, content: string) {
+  const file = resolveRelPath(root, relPath);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content);
+}
+
+function newService(baseDir: string, extra?: Partial<ServiceOptions>) {
+  const statuses: RecordIndexStatus[] = [];
+  const service = new RecordIndexService({
+    baseDir,
+    versions: {
+      zobristVersion: wasm.zobristVersion,
+      parserVersion: wasm.parserVersion,
+      textDecodingRule: "autoDetect",
+    },
+    autoDetect: true,
+    createIndexer: (rootPath) => (relPath) =>
+      indexFile(wasm, resolveRelPath(rootPath, relPath), { autoDetect: true }),
+    concurrency: 2,
+    sortEntries: (data) => wasm.sortEntries(data),
+    hashSFEN: (sfen) => wasm.hashSFEN(sfen),
+    onStatus: (status) => statuses.push(status),
+    ...extra,
+  });
+  return { service, statuses };
+}
+
+const AFTER_7G7F = "lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w - 1";
+
+describe("record-index/service", () => {
+  it("add root, search and notify", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif("７六歩(77)", "A"));
+    writeFile(dirs.root, "sub/b.kif", kif("２六歩(27)", "B"));
+    const { service, statuses } = newService(dirs.index);
+    service.start();
+    try {
+      expect(service.writable).toBe(true);
+      const added = service.addRoot(dirs.root, defaultRecordIndexRootOptions);
+      expect(added.ok).toBe(true);
+      await service.waitForIdle();
+      const status = service.getStatus();
+      expect(status.roots).toHaveLength(1);
+      expect(status.roots[0]).toMatchObject({
+        path: dirs.root,
+        state: RecordIndexRootState.IDLE,
+        gameCount: 2,
+        errorCount: 0,
+      });
+      expect(status.roots[0].diskUsage).toBeGreaterThan(0);
+      expect(statuses.some((s) => s.roots[0]?.state === RecordIndexRootState.UPDATING)).toBe(true);
+
+      // 検索
+      const summary = await service.search("tab", InitialPositionSFEN.STANDARD);
+      if (!summary || summary instanceof Error) {
+        throw new Error("search failed");
+      }
+      expect(summary.total).toBe(2);
+      expect(summary.whiteWin).toBe(2);
+      expect(summary.nextMoves.map((m) => m.usi).sort()).toEqual(["2g2f", "7g7f"]);
+      const page = service.getPage(summary.searchId, 0, 10);
+      expect(page.map((p) => p.relPath).sort()).toEqual(["a.kif", "sub/b.kif"]);
+      expect(page[0].rootPath).toBe(dirs.root);
+      const location = service.getLocation(summary.searchId, 0);
+      expect(location).toEqual({
+        path: resolveRelPath(dirs.root, page[0].relPath),
+        ply: 0,
+        sfen: InitialPositionSFEN.STANDARD,
+      });
+
+      // 終局の手の集計
+      const end = await service.search("tab", AFTER_7G7F);
+      if (!end || end instanceof Error) {
+        throw new Error("search failed");
+      }
+      // 新しい検索で前の検索は破棄される
+      expect(service.getPage(summary.searchId, 0, 10)).toEqual([]);
+      expect(end.nextMoves).toEqual([
+        expect.objectContaining({ usi: "3c3d", end: false, count: 1 }),
+      ]);
+
+      // 保存時の通知 (ディレクトリの mtime が変わらない上書きも反映する)
+      writeFile(dirs.root, "sub/b.kif", kif("７六歩(77)", "B2"));
+      service.notifySaved(resolveRelPath(dirs.root, "sub/b.kif"));
+      await service.waitForIdle();
+      const after = await service.search("tab", AFTER_7G7F);
+      if (!after || after instanceof Error) {
+        throw new Error("search failed");
+      }
+      expect(after.total).toBe(2);
+      // ルートの外側への保存は無視する
+      service.notifySaved(path.join(dirs.base, "other.kif"));
+      expect(service.getStatus().roots[0].state).toBe(RecordIndexRootState.IDLE);
+
+      // 不正な SFEN
+      expect(await service.search("tab", "invalid")).toBeInstanceOf(Error);
+
+      // 削除
+      service.removeRoot(added.ok ? added.id : "");
+      expect(service.getStatus().roots).toEqual([]);
+      expect(fs.existsSync(path.join(dirs.index, added.ok ? added.id : ""))).toBe(false);
+    } finally {
+      await service.close();
+    }
+  });
+
+  it("search across multiple roots", async () => {
+    const dirs = newDirs();
+    const rootA = path.join(dirs.base, "a");
+    const rootB = path.join(dirs.base, "b");
+    writeFile(rootA, "x.kif", kif("７六歩(77)", "A1"));
+    writeFile(rootA, "sub/y.kif", kif("２六歩(27)", "A2"));
+    writeFile(rootB, "z.kif", kif("７六歩(77)", "B1"));
+    const { service } = newService(dirs.index);
+    service.start();
+    try {
+      expect(service.addRoot(rootA, defaultRecordIndexRootOptions).ok).toBe(true);
+      expect(service.addRoot(rootB, defaultRecordIndexRootOptions).ok).toBe(true);
+      await service.waitForIdle();
+      // 全てのフォルダの棋譜をまとめて検索・集計する
+      const summary = await service.search("tab", InitialPositionSFEN.STANDARD);
+      if (!summary || summary instanceof Error) {
+        throw new Error("search failed");
+      }
+      expect(summary.total).toBe(3);
+      expect(summary.nextMoves.map((m) => [m.usi, m.count])).toEqual([
+        ["7g7f", 2],
+        ["2g2f", 1],
+      ]);
+      const page = service.getPage(summary.searchId, 0, 10);
+      expect(page.map((p) => [p.rootPath, p.relPath]).sort()).toEqual([
+        [rootA, "sub/y.kif"],
+        [rootA, "x.kif"],
+        [rootB, "z.kif"],
+      ]);
+      // 結果の位置から、それぞれのフォルダのファイルを開ける
+      for (const [index, item] of page.entries()) {
+        expect(service.getLocation(summary.searchId, index)?.path).toBe(
+          resolveRelPath(item.rootPath, item.relPath),
+        );
+      }
+      // 片方のフォルダの登録を解除すると、もう片方だけが対象になる
+      service.removeRoot(service.getStatus().roots[0].id);
+      expect(await service.search("tab", InitialPositionSFEN.STANDARD)).toMatchObject({ total: 1 });
+    } finally {
+      await service.close();
+    }
+  });
+
+  it("canceled search releases snapshots after it stops", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif("７六歩(77)"));
+    const { service } = newService(dirs.index);
+    service.start();
+    const release = vi.spyOn(RootSnapshot.prototype, "release");
+    try {
+      expect(service.addRoot(dirs.root, defaultRecordIndexRootOptions).ok).toBe(true);
+      await service.waitForIdle();
+      // 最初の範囲を読んだところで処理を譲っている
+      const searching = service.search("tab", InitialPositionSFEN.STANDARD);
+      release.mockClear();
+      service.cancelSearch("tab");
+      // 検索の処理が止まるまでは解放しない
+      expect(release).not.toHaveBeenCalled();
+      expect(await searching).toBeUndefined();
+      expect(release).toHaveBeenCalledTimes(1);
+      // 破棄済みのセッションを重ねて破棄しても、二重に解放しない
+      service.cancelSearch("tab");
+      expect(release).toHaveBeenCalledTimes(1);
+    } finally {
+      release.mockRestore();
+      await service.close();
+    }
+  });
+
+  it("segments do not accumulate with repeated saves", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif("７六歩(77)"));
+    const { service } = newService(dirs.index);
+    service.start();
+    try {
+      service.addRoot(dirs.root, defaultRecordIndexRootOptions);
+      await service.waitForIdle();
+      for (let i = 0; i < 20; i++) {
+        // 保存のたびに小さなセグメントが 1 つ増える
+        writeFile(dirs.root, `saved${i}.kif`, kif("２六歩(27)"));
+        service.notifySaved(resolveRelPath(dirs.root, `saved${i}.kif`));
+        await service.waitForIdle();
+      }
+      const manifest = readLatestManifest(path.join(dirs.index, "0"))!;
+      expect(manifest.segments.length).toBeLessThanOrEqual(8);
+      expect(await service.search("tab", InitialPositionSFEN.STANDARD)).toMatchObject({
+        total: 21,
+      });
+    } finally {
+      await service.close();
+    }
+  });
+
+  it("nested roots", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "x/a.kif", kif("７六歩(77)"));
+    const { service } = newService(dirs.index);
+    service.start();
+    try {
+      const inner = service.addRoot(path.join(dirs.root, "x"), defaultRecordIndexRootOptions);
+      expect(inner.ok).toBe(true);
+      expect(service.addRoot(path.join(dirs.root, "x"), defaultRecordIndexRootOptions)).toEqual({
+        ok: false,
+        error: AddRecordIndexRootErrorType.ALREADY_REGISTERED,
+        conflictPaths: [path.join(dirs.root, "x")],
+      });
+      expect(service.addRoot(dirs.root, defaultRecordIndexRootOptions)).toEqual({
+        ok: false,
+        error: AddRecordIndexRootErrorType.CONTAINS_EXISTING_ROOT,
+        conflictPaths: [path.join(dirs.root, "x")],
+      });
+      expect(
+        service.addRoot(path.join(dirs.root, "x", "y"), defaultRecordIndexRootOptions),
+      ).toMatchObject({ ok: false, error: AddRecordIndexRootErrorType.NOT_DIRECTORY });
+      fs.mkdirSync(path.join(dirs.root, "x", "y"));
+      expect(
+        service.addRoot(path.join(dirs.root, "x", "y"), defaultRecordIndexRootOptions),
+      ).toMatchObject({ ok: false, error: AddRecordIndexRootErrorType.INSIDE_EXISTING_ROOT });
+      // 内側のルートを削除して外側を登録する
+      const outer = service.addRoot(dirs.root, defaultRecordIndexRootOptions, true);
+      expect(outer.ok).toBe(true);
+      await service.waitForIdle();
+      expect(service.getStatus().roots.map((r) => r.path)).toEqual([dirs.root]);
+      expect(service.getStatus().roots[0].gameCount).toBe(1);
+    } finally {
+      await service.close();
+    }
+  });
+
+  it("unavailable root", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif("７六歩(77)"));
+    const { service } = newService(dirs.index);
+    service.start();
+    try {
+      const added = service.addRoot(dirs.root, defaultRecordIndexRootOptions);
+      await service.waitForIdle();
+      const moved = path.join(dirs.base, "moved");
+      fs.renameSync(dirs.root, moved);
+      service.rescan(added.ok ? added.id : "");
+      await service.waitForIdle();
+      // 利用不可でもインデクスは残る
+      expect(service.getStatus().roots[0]).toMatchObject({
+        state: RecordIndexRootState.UNAVAILABLE,
+        gameCount: 1,
+      });
+      // 元の場所に戻れば、再スキャンで利用できるようになる
+      fs.renameSync(moved, dirs.root);
+      service.rescan(added.ok ? added.id : "");
+      await service.waitForIdle();
+      expect(service.getStatus().roots[0]).toMatchObject({
+        state: RecordIndexRootState.IDLE,
+        gameCount: 1,
+      });
+    } finally {
+      await service.close();
+    }
+  });
+
+  it("rebuild invalidated indexes even when automatic updates are disabled", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif("７六歩(77)"));
+    const first = newService(dirs.index).service;
+    first.start();
+    try {
+      expect(first.addRoot(dirs.root, { autoUpdate: false }).ok).toBe(true);
+      await first.waitForIdle();
+      expect(await first.search("tab", InitialPositionSFEN.STANDARD)).toMatchObject({ total: 1 });
+    } finally {
+      await first.close();
+    }
+    // 文字コードの設定が変わったため、インデクスを破棄して作り直す
+    const versions = { zobristVersion: wasm.zobristVersion, parserVersion: wasm.parserVersion };
+    const second = newService(dirs.index, {
+      versions: { ...versions, textDecodingRule: "strict" },
+    }).service;
+    second.start();
+    try {
+      second.scheduleAutoUpdates();
+      await second.waitForIdle();
+      expect(second.getStatus().roots[0]).toMatchObject({ gameCount: 1, rebuilding: false });
+      expect(await second.search("tab", InitialPositionSFEN.STANDARD)).toMatchObject({ total: 1 });
+    } finally {
+      await second.close();
+    }
+  });
+
+  it("read-only instance", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif("７六歩(77)"));
+    const first = newService(dirs.index).service;
+    first.start();
+    const second = newService(dirs.index).service;
+    try {
+      first.addRoot(dirs.root, defaultRecordIndexRootOptions);
+      await first.waitForIdle();
+      second.start();
+      expect(second.writable).toBe(false);
+      expect(second.addRoot(dirs.root, defaultRecordIndexRootOptions)).toEqual({
+        ok: false,
+        error: AddRecordIndexRootErrorType.READ_ONLY,
+      });
+      const summary = await second.search("tab", InitialPositionSFEN.STANDARD);
+      expect(summary).toMatchObject({ total: 1 });
+      // 書き込み側の更新は、次の検索で読み直す
+      writeFile(dirs.root, "b.kif", kif("２六歩(27)"));
+      first.rescan(first.getStatus().roots[0].id);
+      await first.waitForIdle();
+      expect(await second.search("tab", InitialPositionSFEN.STANDARD)).toMatchObject({ total: 2 });
+    } finally {
+      await second.close();
+      await first.close();
+    }
+  });
+
+  it("read-only instance reloads status without searching", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif("７六歩(77)"));
+    const first = newService(dirs.index).service;
+    first.start();
+    const { service: second, statuses } = newService(dirs.index);
+    try {
+      second.start();
+      expect(second.writable).toBe(false);
+      expect(second.getStatus().roots).toHaveLength(0);
+      // 書き込み側でフォルダを登録すると、検索しなくても状態の取得で反映される
+      first.addRoot(dirs.root, defaultRecordIndexRootOptions);
+      await first.waitForIdle();
+      expect(second.getStatus().roots).toEqual([
+        expect.objectContaining({ path: dirs.root, gameCount: 1 }),
+      ]);
+      // インデクスの更新も反映される
+      writeFile(dirs.root, "b.kif", kif("２六歩(27)"));
+      first.rescan(first.getStatus().roots[0].id);
+      await first.waitForIdle();
+      expect(second.getStatus().roots[0].gameCount).toBe(2);
+      // 自動更新の予約でも読み直して通知する
+      first.removeRoot(first.getStatus().roots[0].id);
+      statuses.length = 0;
+      second.scheduleAutoUpdates();
+      expect(statuses[statuses.length - 1].roots).toHaveLength(0);
+    } finally {
+      await second.close();
+      await first.close();
+    }
+  });
+
+  it("read-only instance follows folder changes", async () => {
+    const dirs = newDirs();
+    const rootA = path.join(dirs.base, "a");
+    const rootB = path.join(dirs.base, "b");
+    writeFile(rootA, "x.kif", kif("７六歩(77)"));
+    writeFile(rootB, "y.kif", kif("２六歩(27)"));
+    const first = newService(dirs.index).service;
+    first.start();
+    const second = newService(dirs.index).service;
+    try {
+      first.addRoot(rootA, defaultRecordIndexRootOptions);
+      await first.waitForIdle();
+      second.start();
+      expect(await second.search("tab", InitialPositionSFEN.STANDARD)).toMatchObject({ total: 1 });
+      // 書き込み側で追加したフォルダは、次の検索で読み取り専用の側にも反映される
+      const added = first.addRoot(rootB, defaultRecordIndexRootOptions);
+      await first.waitForIdle();
+      expect(await second.search("tab", InitialPositionSFEN.STANDARD)).toMatchObject({ total: 2 });
+      // 書き込み側で登録を解除したフォルダは、読み取り専用の側でも検索対象から外れる
+      first.removeRoot(added.ok ? added.id : "");
+      expect(await second.search("tab", InitialPositionSFEN.STANDARD)).toMatchObject({ total: 1 });
+      expect(second.getStatus().roots.map((r) => r.path)).toEqual([rootA]);
+    } finally {
+      await second.close();
+      await first.close();
+    }
+  });
+
+  it("ending moves are merged into one row", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", "   1 ７六歩(77)\n   2 投了\n");
+    writeFile(dirs.root, "b.kif", "   1 ７六歩(77)\n   2 中断\n");
+    writeFile(dirs.root, "c.kif", "   1 ７六歩(77)\n");
+    writeFile(dirs.root, "d.kif", "   1 ７六歩(77)\n   2 ３四歩(33)\n");
+    const { service } = newService(dirs.index);
+    service.start();
+    try {
+      service.addRoot(dirs.root, defaultRecordIndexRootOptions);
+      await service.waitForIdle();
+      const summary = await service.search("tab", AFTER_7G7F);
+      if (!summary || summary instanceof Error) {
+        throw new Error("search failed");
+      }
+      expect(summary.nextMoves).toEqual([
+        expect.objectContaining({ end: true, count: 3, blackWin: 1, unknown: 2 }),
+        expect.objectContaining({ end: false, usi: "3c3d", count: 1 }),
+      ]);
+    } finally {
+      await service.close();
+    }
+  });
+
+  it("running automatic updates are paused when engines start", async () => {
+    const dirs = newDirs();
+    for (let i = 0; i < 6; i++) {
+      writeFile(dirs.root, `f${i}.kif`, kif("７六歩(77)"));
+    }
+    // 登録 (手動の更新) ではなく自動更新で作成するため、roots.json を直接書く
+    fs.mkdirSync(dirs.index, { recursive: true });
+    fs.writeFileSync(
+      path.join(dirs.index, "roots.json"),
+      JSON.stringify({
+        nextId: 1,
+        roots: [{ id: "0", path: dirs.root, realPath: dirs.root, options: { autoUpdate: true } }],
+      }),
+    );
+    const holder: { service?: RecordIndexService } = {};
+    let indexed = 0;
+    const { service } = newService(dirs.index, {
+      concurrency: 1,
+      createIndexer: (rootPath) => async (relPath) => {
+        indexed++;
+        if (indexed === 2) {
+          // 自動更新の途中でエンジンを使い始める
+          holder.service!.setEngineBusy(true);
+        }
+        return indexFile(wasm, resolveRelPath(rootPath, relPath), { autoDetect: true });
+      },
+    });
+    holder.service = service;
+    service.start();
+    try {
+      service.scheduleAutoUpdates();
+      await service.waitForIdle();
+      // 中断して順番待ちに戻る
+      expect(service.getStatus().roots[0]).toMatchObject({
+        state: RecordIndexRootState.WAITING,
+        paused: true,
+      });
+      expect(service.getStatus().roots[0].gameCount).toBeLessThan(6);
+      // エンジンを使い終わると再開して完了する
+      service.setEngineBusy(false);
+      await service.waitForIdle();
+      expect(service.getStatus().roots[0]).toMatchObject({
+        state: RecordIndexRootState.IDLE,
+        gameCount: 6,
+      });
+    } finally {
+      await service.close();
+    }
+  });
+
+  it("pause automatic updates while engines are running", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif("７六歩(77)"));
+    const { service } = newService(dirs.index);
+    service.start();
+    try {
+      service.addRoot(dirs.root, defaultRecordIndexRootOptions);
+      await service.waitForIdle();
+      writeFile(dirs.root, "b.kif", kif("２六歩(27)"));
+      service.setEngineBusy(true);
+      service.scheduleAutoUpdates();
+      await service.waitForIdle();
+      expect(service.getStatus().roots[0]).toMatchObject({
+        state: RecordIndexRootState.WAITING,
+        paused: true,
+        gameCount: 1,
+      });
+      // 手動の更新は止めない
+      service.rescan(service.getStatus().roots[0].id);
+      await service.waitForIdle();
+      expect(service.getStatus().roots[0].gameCount).toBe(2);
+      service.setEngineBusy(false);
+      await service.waitForIdle();
+      expect(service.getStatus().roots[0].state).toBe(RecordIndexRootState.IDLE);
+    } finally {
+      await service.close();
+    }
+  });
+});

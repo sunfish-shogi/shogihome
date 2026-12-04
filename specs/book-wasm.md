@@ -45,11 +45,15 @@
 ## 構成
 
 ```
-wasm/book/                         Rust のソース (依存クレート無し)
+wasm/                              Rust の Cargo ワークスペース (外部の依存クレート無し)
+  Cargo.toml                         ワークスペースの定義とリリースビルドの設定
   rust-toolchain.toml                ツールチェーンのバージョンを固定する
   licenses/rust-standard-library.html  Rust 標準ライブラリのライセンス表示 (生成物)
+wasm/shogi/                        WebAssembly モジュールが共有する局面と指し手 (shogihome-shogi)
   src/board.rs                       局面と SFEN (tsshogi と同じ規則)
-  src/moves.rs                       指し手 (SBK の 32bit 表現・USI・doMove/undoMove)
+  src/moves.rs                       指し手 (USI・doMove/undoMove)
+wasm/book/                         定跡のモジュール (shogihome-book)
+  src/moves.rs                       SBK の 32bit 表現 (shogihome-shogi の moves も再エクスポートする)
   src/packed.rs                      Packed SFEN (packed_sfen.ts と同じ規則)
   src/proto.rs                       SBK (Protocol Buffers) の読み書き
   src/entry.rs                       定跡のエントリーと統合処理 (mergeBookEntries)
@@ -61,8 +65,8 @@ wasm/book/                         Rust のソース (依存クレート無し)
   src/codec.rs                       JavaScript との受け渡し形式
   src/lib.rs                         エクスポートする関数
 
-scripts/build-book-wasm.mjs        ビルドして book.wasm とライセンス表示を生成する
-scripts/copy-book-wasm.mjs         book.wasm を Electron 版の出力先にコピーする (electron:compile の中で実行)
+scripts/build-wasm.mjs             ビルドして *.wasm とライセンス表示を生成する
+scripts/copy-wasm.mjs              *.wasm を Electron 版の出力先にコピーする (electron:compile の中で実行)
 src/background/book/wasm/
   book.wasm                          ビルド成果物。生成物だが commit する
   codec.ts                           JavaScript との受け渡し形式
@@ -76,16 +80,16 @@ src/background/book/wasm/
 ## ビルド
 
 ```bash
-npm run build:book-wasm
+npm run build:wasm
 ```
 
-`wasm/book/` のソースやツールチェーンを変更した場合は、このコマンドで
+`wasm/` のソースやツールチェーンを変更した場合は、このコマンドで
 `src/background/book/wasm/book.wasm` とライセンス表示を更新して一緒に commit する。
 通常のビルド (`npm run build` や `npm run electron:build`) では Rust のツールチェーンは不要。
 
-`npm run build:book-wasm:verify` は、ビルド結果が commit 済みの `book.wasm` とライセンス表示に
-バイト単位で一致するかを検証する。CI (`.github/workflows/test.yml` の `book-wasm`) では、
-`wasm/book` で `rustup toolchain install` と `cargo test --locked` を実行した後にこのコマンドを実行する。
+`npm run build:wasm:verify` は、ビルド結果が commit 済みの `book.wasm` とライセンス表示に
+バイト単位で一致するかを検証する。CI (`.github/workflows/test.yml` の `wasm`) では、
+`wasm` で `rustup toolchain install` と `cargo test --workspace --locked` を実行した後にこのコマンドを実行する。
 
 ## 実行時の読み込み
 
@@ -98,7 +102,7 @@ npm run build:book-wasm
 | 単体テスト                                               | ソース (`src`)                                           | `src/background/book/wasm/book.wasm`      |
 
 tsc は `.wasm` を出力先にコピーしないため、`electron:compile`・`electron:compile:serve` の中で
-`scripts/copy-book-wasm.mjs` が `dist/src` と `dist/packed` にコピーする。
+`scripts/copy-wasm.mjs` が `dist/src` と `dist/packed` にコピーする。
 本番では asar に含めるため、asar の整合性検証の対象になる。
 
 ## ライセンス表示
@@ -106,7 +110,7 @@ tsc は `.wasm` を出力先にコピーしないため、`electron:compile`・`
 WebAssembly モジュールには Rust 標準ライブラリ (`core`・`alloc`・`std` と、その依存の
 `compiler_builtins`・`dlmalloc` など) のコードが含まれる。そのライセンス表示として、
 ツールチェーンに同梱されている `share/doc/rust/COPYRIGHT-library.html` を
-`npm run build:book-wasm` が `wasm/book/licenses/rust-standard-library.html` に複製する。
+`npm run build:wasm` が `wasm/licenses/rust-standard-library.html` に複製する。
 
 npm の依存から生成するライセンス一覧 (`docs/third-party-licenses`) とは統合しない (Web 版では使わないため)。
 配布物には electron-builder の `extraResources` で `resources/licenses/rust-standard-library.html` として入れる

@@ -1,0 +1,12 @@
+[package]
+name = "shogihome-shogi"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+description = "Shogi position and move primitives shared by ShogiHome WebAssembly modules"
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]

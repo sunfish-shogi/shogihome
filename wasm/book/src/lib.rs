@@ -5,7 +5,7 @@
 
 pub mod apery;
 pub mod apery_zobrist;
-pub mod board;
+pub use shogihome_shogi::board;
 pub mod codec;
 pub mod entry;
 pub mod moves;

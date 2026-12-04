@@ -75,6 +75,7 @@
           :show-legend="!!c.showLegend"
           @click-ply="(ply) => store.changePly(ply)"
         />
+        <PrecedentsView v-else-if="c.type === 'Precedents'" class="full" :size="c.size" />
         <SimpleBoardView
           v-else-if="c.type === 'SimpleBoard'"
           :max-size="c.size"
@@ -117,6 +118,7 @@ import { useAppSettings } from "@/renderer/store/settings";
 import RecordComment from "@/renderer/view/tab/RecordComment.vue";
 import RecordInfo from "@/renderer/view/tab/RecordInfo.vue";
 import BookPanel from "./BookPanel.vue";
+import PrecedentsView from "@/renderer/view/tab/PrecedentsView.vue";
 import SimpleBoardView from "@/renderer/view/primitive/SimpleBoardView.vue";
 import { useStore } from "@/renderer/store";
 import { getBlackPlayerNamePreferShort, getWhitePlayerNamePreferShort, Move } from "tsshogi";

@@ -52,6 +52,11 @@
           :thema="appSettings.thema"
           :coefficient-in-sigmoid="appSettings.coefficientInSigmoid"
         />
+        <PrecedentsView
+          v-if="activeTab === Tab.PRECEDENTS"
+          class="full tab-content"
+          :size="contentSize"
+        />
         <MonitorView
           v-if="activeTab === Tab.MONITOR"
           class="full tab-content"
@@ -73,6 +78,7 @@ import EngineAnalytics from "@/renderer/view/tab/EngineAnalytics.vue";
 import EvaluationChart from "@/renderer/view/tab/EvaluationChart.vue";
 import RecordInfo from "@/renderer/view/tab/RecordInfo.vue";
 import MonitorView from "@/renderer/view/monitor/MonitorView.vue";
+import PrecedentsView from "@/renderer/view/tab/PrecedentsView.vue";
 import { RectSize } from "@/common/assets/geometry.js";
 import Icon from "@/renderer/view/primitive/Icon.vue";
 import { Tab } from "@/common/settings/app";
@@ -134,6 +140,10 @@ const tabs = {
   [Tab.PERCENTAGE_CHART]: {
     title: t.estimatedWinRate,
     icon: IconType.PERCENT,
+  },
+  [Tab.PRECEDENTS]: {
+    title: t.precedents,
+    icon: IconType.DATABASE_SEARCH,
   },
   [Tab.MONITOR]: {
     title: t.monitor,

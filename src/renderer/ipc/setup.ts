@@ -25,6 +25,7 @@ import {
   onCSAStart,
 } from "@/renderer/game/csa.js";
 import { useAppSettings } from "@/renderer/store/settings.js";
+import { useRecordIndexStore } from "@/renderer/store/record_index.js";
 import { t } from "@/common/i18n/index.js";
 import { LogLevel } from "@/common/log.js";
 import { useErrorStore } from "@/renderer/store/error.js";
@@ -105,6 +106,9 @@ export function setup(): void {
         break;
       case MenuEvent.BATCH_CONVERSION:
         store.showBatchConversionDialog();
+        break;
+      case MenuEvent.RECORD_INDEX_DIALOG:
+        store.showRecordIndexDialog();
         break;
       case MenuEvent.START_BATCH_ANALYSIS:
         store.showAnalysisDialog("batch");
@@ -339,6 +343,11 @@ export function setup(): void {
   // Settings
   bridge.onUpdateAppSettings((json: string) => {
     appSettings.updateAppSettings(JSON.parse(json));
+  });
+
+  // Record Index
+  bridge.onUpdateRecordIndexStatus((json: string) => {
+    useRecordIndexStore().updateStatus(JSON.parse(json));
   });
 
   // Record File

@@ -727,6 +727,15 @@ export type Texts = {
   beginner: string;
   staticRook: string;
   rangingRook: string;
+  recordDatabase: string;
+  precedents: string;
+  addFolder: string;
+  rescan: string;
+  automaticUpdate: string;
+  updating: string;
+  lastUpdatedAt: string;
+  result: string;
+  endOfGame: string;
   pleaseSelectEngines: string;
   thisItemCannotBeMerged: string;
   tryingToConnectAndLoginToCSAServer: string;
@@ -891,6 +900,13 @@ export type Texts = {
   aiPerformanceMayDegrade: string;
   yourPCMayBecomeSlow: string;
   increasingItMayImproveAIPerformance: string;
+  noPrecedents: string;
+  noRecordDatabaseFolders: string;
+  recordDatabaseIsReadOnly: string;
+  folderAlreadyRegistered: string;
+  folderNotFound: string;
+  precedentPositionNotFound: string;
+  precedentFileNotFound: string;
   totalNumber(n: number): string;
   number(n: number): string;
   tryToReloginToCSAServerNSecondsLater(n: number): string;
@@ -923,4 +939,8 @@ export type Texts = {
   totalUSIHashExceedsNPercentOfMemory(n: number): string;
   heapUsageExceedsNGBMayHang(gb: number): string;
   settingsFileCorruptedMovedAndReset(path: string, backupPath: string): string;
+  areYouSureWantToRemoveRecordDatabaseFolder: (path: string) => string;
+  folderIsInsideRegisteredFolder: (path: string) => string;
+  folderContainsRegisteredFolders: (paths: string) => string;
+  nGames: (n: number) => string;
 };

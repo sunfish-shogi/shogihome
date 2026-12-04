@@ -51,6 +51,14 @@ import {
   serializeNextMoveCollection,
 } from "@/common/nextmove/collection.js";
 import { NextMoveGenerationSettings } from "@/common/settings/nextmove.js";
+import {
+  AddRecordIndexRootResult,
+  PrecedentItem,
+  PrecedentSearchSummary,
+  RecordIndexFileError,
+  RecordIndexRootOptions,
+  RecordIndexStatus,
+} from "@/common/record-index.js";
 
 type AppInfo = {
   appVersion?: string;
@@ -99,6 +107,27 @@ export interface API {
   loadRemoteTextFile(url: string): Promise<string>;
   convertRecordFiles(settings: BatchConversionSettings): Promise<BatchConversionResult>;
   listRecordFiles(request: ListRecordFilesRequest): Promise<string[]>;
+
+  // Record Index (前例検索)
+  getRecordIndexStatus(): Promise<RecordIndexStatus>;
+  getRecordIndexErrors(rootId: string): Promise<RecordIndexFileError[]>;
+  addRecordIndexRoot(
+    path: string,
+    options: RecordIndexRootOptions,
+    replaceInner: boolean,
+  ): Promise<AddRecordIndexRootResult>;
+  removeRecordIndexRoot(rootId: string): Promise<void>;
+  setRecordIndexRootOptions(rootId: string, options: RecordIndexRootOptions): Promise<void>;
+  rescanRecordIndexRoot(rootId: string): Promise<void>;
+  /** 前例タブを表示したときの自動更新 (前回のスキャンから一定時間が経っていれば簡易スキャン) */
+  requestRecordIndexAutoUpdate(): Promise<void>;
+  /** 中断された場合は undefined を返す */
+  /** paneID は前例の部品ごとの ID (部品ごとに検索セッションを持つ) */
+  searchPrecedents(sfen: string, paneID: string): Promise<PrecedentSearchSummary | undefined>;
+  getPrecedentPage(searchId: number, offset: number, limit: number): Promise<PrecedentItem[]>;
+  cancelPrecedentSearch(paneID: string): Promise<void>;
+  /** 前例の棋譜を、該当する手数で新しい ShogiHome で開く */
+  openPrecedent(searchId: number, index: number): Promise<void>;
   showSelectSFENDialog(lastPath: string): Promise<string>;
   loadSFENFile(path: string): Promise<string[]>;
 
@@ -297,6 +326,57 @@ const api: API = {
   },
   async listRecordFiles(request: ListRecordFilesRequest): Promise<string[]> {
     return JSON.parse(await bridge.listRecordFiles(JSON.stringify(request)));
+  },
+
+  // Record Index
+  async getRecordIndexStatus(): Promise<RecordIndexStatus> {
+    return JSON.parse(await bridge.recordIndexCall("getStatus", "[]"));
+  },
+  async getRecordIndexErrors(rootId: string): Promise<RecordIndexFileError[]> {
+    return JSON.parse(await bridge.recordIndexCall("getErrors", JSON.stringify([rootId])));
+  },
+  async addRecordIndexRoot(
+    path: string,
+    options: RecordIndexRootOptions,
+    replaceInner: boolean,
+  ): Promise<AddRecordIndexRootResult> {
+    return JSON.parse(
+      await bridge.recordIndexCall("addRoot", JSON.stringify([path, options, replaceInner])),
+    );
+  },
+  async removeRecordIndexRoot(rootId: string): Promise<void> {
+    await bridge.recordIndexCall("removeRoot", JSON.stringify([rootId]));
+  },
+  async setRecordIndexRootOptions(rootId: string, options: RecordIndexRootOptions): Promise<void> {
+    await bridge.recordIndexCall("setRootOptions", JSON.stringify([rootId, options]));
+  },
+  async rescanRecordIndexRoot(rootId: string): Promise<void> {
+    await bridge.recordIndexCall("rescan", JSON.stringify([rootId]));
+  },
+  async requestRecordIndexAutoUpdate(): Promise<void> {
+    await bridge.recordIndexCall("scheduleAutoUpdates", "[]");
+  },
+  async searchPrecedents(
+    sfen: string,
+    paneID: string,
+  ): Promise<PrecedentSearchSummary | undefined> {
+    const json = await bridge.recordIndexCall("search", JSON.stringify([sfen, paneID]));
+    return json ? JSON.parse(json) : undefined;
+  },
+  async getPrecedentPage(
+    searchId: number,
+    offset: number,
+    limit: number,
+  ): Promise<PrecedentItem[]> {
+    return JSON.parse(
+      await bridge.recordIndexCall("getPage", JSON.stringify([searchId, offset, limit])),
+    );
+  },
+  async cancelPrecedentSearch(paneID: string): Promise<void> {
+    await bridge.recordIndexCall("cancelSearch", JSON.stringify([paneID]));
+  },
+  openPrecedent(searchId: number, index: number): Promise<void> {
+    return bridge.openPrecedent(searchId, index);
   },
 
   // Next Move Problem Collection

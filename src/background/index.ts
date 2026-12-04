@@ -22,8 +22,9 @@ import { parseProcessArgs } from "./proc/args.js";
 import contextMenu from "electron-context-menu";
 import { LogType } from "@/common/log.js";
 import { isLogEnabled } from "@/common/settings/app.js";
+import { launchNewInstance } from "./proc/instance.js";
+import { getRecordIndexHost } from "./record-index/process.js";
 import { createWindow } from "./window/main.js";
-import { spawn } from "child_process";
 import { invoke as invokeHeadless } from "./headless/invoke.js";
 import { setProcessArgs } from "./window/ipc.js";
 import { prefetchWindowsLogicalProcessorCount } from "./proc/state.js";
@@ -134,6 +135,10 @@ app.on("will-quit", (event) => {
     });
   }
 
+  // 棋譜インデクスホストに終了を依頼する (書き込みロックを解放するため)。
+  // 応答を待たずに終了しても、ロックは一定時間で失効する。
+  void getRecordIndexHost().close();
+
   // プロセスを終了する前にログファイルの出力を完了する。
   shutdownLoggers();
 });
@@ -173,9 +178,7 @@ async function installElectronDevTools() {
 
 // opens a new MacOS App Instance using shell command.
 function openNewInstance() {
-  const appPath = app.getPath("exe").replace("/Contents/MacOS/ShogiHome", "");
-  const child = spawn("open", ["-n", appPath], { detached: true, stdio: "ignore" });
-  child.unref();
+  launchNewInstance([]);
 }
 
 // MacOS dock menu for opening multiple ShogiHome Instances.
@@ -220,6 +223,13 @@ app.whenReady().then(() => {
     return;
   }
   createWindow(onMainWindowClosed);
+
+  // 棋譜インデクス (前例検索) のルートが登録されていればインデクスホストを起動する。
+  getRecordIndexHost()
+    .startIfNeeded()
+    .catch((e) => {
+      getAppLogger().error(`failed to start record index host: ${e}`);
+    });
 
   // 中断したエンジンのダウンロードの残骸を消す。
   cleanupEnginePackagesDir().catch((e) => {

@@ -747,6 +747,15 @@ export const zh_tw: Texts = {
   beginner: "初學者",
   staticRook: "居飛車",
   rangingRook: "振飛車",
+  recordDatabase: "棋譜データベース", // TODO: Translate
+  precedents: "前例", // TODO: Translate
+  addFolder: "フォルダを追加", // TODO: Translate
+  rescan: "再スキャン", // TODO: Translate
+  automaticUpdate: "自動更新", // TODO: Translate
+  updating: "更新中", // TODO: Translate
+  lastUpdatedAt: "最終更新", // TODO: Translate
+  result: "結果", // TODO: Translate
+  endOfGame: "終局", // TODO: Translate
   pleaseSelectEngines: "請選擇引擎。",
   thisItemCannotBeMerged: "該項目無法被合併。",
   tryingToConnectAndLoginToCSAServer: "正在連接並登入CSA伺服器。",
@@ -927,6 +936,15 @@ export const zh_tw: Texts = {
   aiPerformanceMayDegrade: "AI 的效能可能會下降。",
   yourPCMayBecomeSlow: "電腦運作可能會變慢。",
   increasingItMayImproveAIPerformance: "調高此值可能會提升 AI 的效能。",
+  noPrecedents: "前例はありません。", // TODO: Translate
+  noRecordDatabaseFolders:
+    "フォルダが登録されていません。棋譜のあるフォルダを登録すると、現在の局面の前例を検索できます。", // TODO: Translate
+  recordDatabaseIsReadOnly:
+    "別の ShogiHome が棋譜データベースを更新しています。この画面では閲覧のみできます。", // TODO: Translate
+  folderAlreadyRegistered: "このフォルダは既に登録されています。", // TODO: Translate
+  folderNotFound: "フォルダが見つかりません。", // TODO: Translate
+  precedentPositionNotFound: "該当する局面が見つかりません。棋譜が変更された可能性があります。", // TODO: Translate
+  precedentFileNotFound: "棋譜ファイルが見つかりません。", // TODO: Translate
   totalNumber: (n: number) => `總計 ${n} 筆`,
   number: (n: number) => `${n} 筆`,
   tryToReloginToCSAServerNSecondsLater: (n) => `請在${n}秒後再次嘗試登入 CSA 伺服器。`,
@@ -998,4 +1016,12 @@ export const zh_tw: Texts = {
   settingsFileCorruptedMovedAndReset(path: string, backupPath: string): string {
     return `設定檔 ${path} 已損壞，無法讀取。損壞的檔案已移至 ${backupPath}，將使用預設設定。`;
   },
+  areYouSureWantToRemoveRecordDatabaseFolder: (path: string) =>
+    `フォルダ ${path} の登録を解除しますか？このフォルダのインデクスは削除されます (棋譜ファイルは削除されません)。`, // TODO: Translate
+  folderIsInsideRegisteredFolder: (path: string) =>
+    `登録済みのフォルダ ${path} の中にあるため登録できません。`, // TODO: Translate
+  folderContainsRegisteredFolders: (paths: string) =>
+    // TODO: Translate
+    `登録済みのフォルダ (${paths}) を含んでいます。それらの登録を解除して、このフォルダを登録しますか？`,
+  nGames: (n: number) => `${n}局`, // TODO: Translate
 };

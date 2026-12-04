@@ -134,6 +134,17 @@ const api: Bridge = {
   async convertRecordFiles(json: string): Promise<string> {
     return await ipcRenderer.invoke(Background.CONVERT_RECORD_FILES, json);
   },
+  async recordIndexCall(method: string, json: string): Promise<string> {
+    return await ipcRenderer.invoke(Background.RECORD_INDEX_CALL, method, json);
+  },
+  async openPrecedent(searchId: number, index: number): Promise<void> {
+    await ipcRenderer.invoke(Background.OPEN_PRECEDENT, searchId, index);
+  },
+  onUpdateRecordIndexStatus(callback: (json: string) => void): void {
+    ipcRenderer.on(Renderer.UPDATE_RECORD_INDEX_STATUS, (_, json) => {
+      callback(json);
+    });
+  },
   async listRecordFiles(json: string): Promise<string> {
     return await ipcRenderer.invoke(Background.LIST_RECORD_FILES, json);
   },

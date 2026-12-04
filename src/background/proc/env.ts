@@ -54,11 +54,34 @@ export function getWasmEngineHostPath(): string {
 // - 開発 (electron:serve)・プレビュー (electron:preview): tsc の出力 (dist/src) をそのまま実行するため、
 //   その中の book/wasm/ に置く。
 // - 単体テスト: ソース (src) をそのまま実行するため、ソースの book/wasm/ にあるものを使う。
-// 開発・プレビュー用の配置は scripts/copy-book-wasm.mjs が electron:compile の中で行う。
+// 開発・プレビュー用の配置は scripts/copy-wasm.mjs が electron:compile の中で行う。
 export function getBookWasmPath(): string {
   return isProduction()
     ? path.join(process.resourcesPath, "app.asar/dist/packed/book.wasm")
     : path.join(import.meta.dirname, "../book/wasm/book.wasm");
+}
+
+// 棋譜インデクスの WebAssembly モジュール (src/background/record-index/wasm/record-index.wasm)。
+// 配置は getBookWasmPath と同じ。
+export function getRecordIndexWasmPath(): string {
+  return isProduction()
+    ? path.join(process.resourcesPath, "app.asar/dist/packed/record-index.wasm")
+    : path.join(import.meta.dirname, "../record-index/wasm/record-index.wasm");
+}
+
+// 棋譜インデクスホストの utility プロセスのエントリ (src/background/record-index/host.ts) と、
+// 棋譜を読み込むワーカー (src/background/record-index/worker.ts)。
+// 本番では webpack でまとめたものを、それ以外では tsc の出力をそのまま使う。
+export function getRecordIndexHostPath(): string {
+  return isProduction()
+    ? path.join(process.resourcesPath, "app.asar/dist/packed/record-index-host.js")
+    : path.join(import.meta.dirname, "../record-index/host.js");
+}
+
+export function getRecordIndexWorkerPath(): string {
+  return isProduction()
+    ? path.join(process.resourcesPath, "app.asar/dist/packed/record-index-worker.js")
+    : path.join(import.meta.dirname, "../record-index/worker.js");
 }
 
 export function getBundlePath(): string {
