@@ -52,13 +52,13 @@
           :thema="appSettings.thema"
           :coefficient-in-sigmoid="appSettings.coefficientInSigmoid"
         />
-        <MonitorView
-          v-if="activeTab === Tab.MONITOR"
+        <PrecedentsView
+          v-if="activeTab === Tab.PRECEDENTS"
           class="full tab-content"
           :size="contentSize"
         />
-        <PrecedentsView
-          v-if="activeTab === Tab.PRECEDENTS"
+        <MonitorView
+          v-if="activeTab === Tab.MONITOR"
           class="full tab-content"
           :size="contentSize"
         />
@@ -141,13 +141,13 @@ const tabs = {
     title: t.estimatedWinRate,
     icon: IconType.PERCENT,
   },
+  [Tab.PRECEDENTS]: {
+    title: t.precedents,
+    icon: IconType.DATABASE_SEARCH,
+  },
   [Tab.MONITOR]: {
     title: t.monitor,
     icon: IconType.MONITOR,
-  },
-  [Tab.PRECEDENTS]: {
-    title: t.precedents,
-    icon: IconType.HISTORY,
   },
   [Tab.INVISIBLE]: {
     title: t.hideTabView,
