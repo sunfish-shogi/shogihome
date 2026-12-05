@@ -400,7 +400,7 @@ export type Texts = {
   currentPosition: string;
   positionList: string;
   enableEngineTimeout: string;
-  restartEngineOnCrash: string;
+  engineCrashRecovery: string;
   setDifferentTimeForGote: string;
   nextTurn: string;
   elapsedTime: string;

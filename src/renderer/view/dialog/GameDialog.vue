@@ -248,7 +248,7 @@
           <div class="form-item">
             <ToggleButton
               v-model:value="gameSettings.restartEngineOnCrash"
-              :label="t.restartEngineOnCrash"
+              :label="t.engineCrashRecovery"
             />
           </div>
           <div v-show="!gameSettings.sprtEnabled" class="form-item">

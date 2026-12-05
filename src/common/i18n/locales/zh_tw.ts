@@ -419,7 +419,7 @@ export const zh_tw: Texts = {
   currentPosition: "現在局面",
   positionList: "局面列表",
   enableEngineTimeout: "開啟引擎時間限制",
-  restartEngineOnCrash: "エンジンが異常終了したら再起動", // TODO: Translate
+  engineCrashRecovery: "エンジン異常終了時の復旧", // TODO: Translate
   setDifferentTimeForGote: "先後手時間不相同",
   nextTurn: "手番",
   elapsedTime: "消費時間",
