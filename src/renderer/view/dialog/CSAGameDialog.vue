@@ -31,8 +31,16 @@
         />
         <hr v-if="uri.isUSIEngine(playerURI)" />
         <div v-if="uri.isUSIEngine(playerURI)" class="form-item">
-          <div class="form-item-label-wide">{{ t.restartItEveryGame }}</div>
-          <ToggleButton v-model:value="csaGameSettings.restartPlayerEveryGame" />
+          <ToggleButton
+            v-model:value="csaGameSettings.restartPlayerEveryGame"
+            :label="t.restartItEveryGame"
+          />
+        </div>
+        <div v-if="uri.isUSIEngine(playerURI)" class="form-item">
+          <ToggleButton
+            v-model:value="csaGameSettings.restartEngineOnCrash"
+            :label="t.engineCrashRecovery"
+          />
         </div>
         <div v-if="earlyPonderEnabled" class="form-group danger">
           <div class="note">
