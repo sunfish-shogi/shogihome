@@ -14,22 +14,60 @@ const allowed = [
   "0BSD",
   "BlueOak-1.0.0",
   "Zlib",
+  // Independent JPEG Group License (used by @jimp/jpeg-js). Permissive, but requires the
+  // acknowledgement "based in part on the work of the Independent JPEG Group", which the
+  // package's LICENSE contains, and README.ijg to accompany source distributions.
+  "IJG",
 ];
 const LICENSE_FILE_PATTERNS = [/^LICEN[CS]E(-\w+)?$/, /^COPYING$/, /^README$/];
+// Files bundled with the primary license file in the report, matched against the whole
+// upper-cased file name: additional license texts (e.g. "LICENSE-APACHE-2.0"), Apache-2.0
+// NOTICE files and the IJG README that the IJG License requires to be distributed.
+const SUPPLEMENTARY_FILE_PATTERNS = [
+  /^LICEN[CS]E[-_.]/,
+  /^COPYING[-_.]/,
+  /^NOTICE(\.(TXT|MD))?$/,
+  /^README\.IJG$/,
+];
 
 function fail(message) {
   console.error(message);
   process.exit(1);
 }
 
-function findLicenseFile(dir) {
-  const files = fs.readdirSync(dir).filter((f) => fs.statSync(path.join(dir, f)).isFile());
+// Returns the license files of a package: the primary one first, then any supplementary ones.
+function findLicenseFiles(dir) {
+  const files = fs
+    .readdirSync(dir)
+    .filter((f) => fs.statSync(path.join(dir, f)).isFile())
+    .sort();
+  let primary;
   for (const pattern of LICENSE_FILE_PATTERNS) {
-    const f = files.find((f) => pattern.test(path.parse(f).name.toUpperCase()));
-    if (f) {
-      return path.join(dir, f);
+    primary = files.find((f) => pattern.test(path.parse(f).name.toUpperCase()));
+    if (primary) {
+      break;
     }
   }
+  if (!primary) {
+    return [];
+  }
+  const supplementary = files.filter(
+    (f) => f !== primary && SUPPLEMENTARY_FILE_PATTERNS.some((p) => p.test(f.toUpperCase())),
+  );
+  return [primary, ...supplementary].map((f) => path.join(dir, f));
+}
+
+function writeLicenseFile(licenseFiles, dest) {
+  if (licenseFiles.length === 1) {
+    fs.copyFileSync(licenseFiles[0], dest);
+    return;
+  }
+  const sections = licenseFiles.map((f) => {
+    const name = path.basename(f);
+    const rule = "=".repeat(name.length);
+    return `${rule}\n${name}\n${rule}\n\n${fs.readFileSync(f, "utf8").trimEnd()}\n`;
+  });
+  fs.writeFileSync(dest, sections.join("\n\n"));
 }
 
 function guessLicense(text) {
@@ -100,11 +138,12 @@ for (const [p, entry] of Object.entries(lock.packages)) {
   if (packages.has(key)) {
     continue;
   }
-  const licenseFile = findLicenseFile(p);
+  const licenseFiles = findLicenseFiles(p);
   let licenses =
     json.license?.type ?? json.license ?? json.licenses?.map((l) => l.type ?? l).join(", ");
   if (!licenses) {
-    licenses = licenseFile ? guessLicense(fs.readFileSync(licenseFile, "utf8")) : "UNKNOWN";
+    licenses =
+      licenseFiles.length > 0 ? guessLicense(fs.readFileSync(licenseFiles[0], "utf8")) : "UNKNOWN";
   }
   if (!isAllowed(licenses)) {
     fail(`Package "${key}" is licensed under "${licenses}" which is not permitted.`);
@@ -114,7 +153,7 @@ for (const [p, entry] of Object.entries(lock.packages)) {
   packages.set(key, {
     name: json.name,
     licenses,
-    licenseFile,
+    licenseFiles,
     publisher,
     repository: normalizeRepository(json.repository),
   });
@@ -125,10 +164,10 @@ fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });
 let html = `<html><body><table border="1px"><tr><th>Library</th><th>License</th><th>Publisher</th><th>Repository</th></tr>`;
 [...packages.keys()].sort().forEach((key, index) => {
-  const { name, licenses, licenseFile, publisher, repository } = packages.get(key);
+  const { name, licenses, licenseFiles, publisher, repository } = packages.get(key);
   let license = escapeHTML(licenses);
-  if (licenseFile) {
-    fs.copyFileSync(licenseFile, path.join(outDir, `${index}.txt`));
+  if (licenseFiles.length > 0) {
+    writeLicenseFile(licenseFiles, path.join(outDir, `${index}.txt`));
     license = `<a href="${licenseFileDir}/${index}.txt">${license}</a>`;
   }
   const repo = repository
