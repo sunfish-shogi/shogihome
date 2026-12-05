@@ -48,6 +48,9 @@ const ALLOWED_TRANSITIVE_ALIASES = new Map([
   ["string-width-cjs", "string-width"],
   ["strip-ansi-cjs", "strip-ansi"],
   ["wrap-ansi-cjs", "wrap-ansi"],
+  // Optional peer dependency of @typescript-eslint/typescript-estree for its experimental tsgo
+  // backend (a TypeScript 7 build installed as "@typescript/native"). Not installed here.
+  ["@typescript/native", "typescript"],
 ]);
 
 // Packages bundled inside their parent's tarball (bundleDependencies) have no tarball of
@@ -159,7 +162,7 @@ function collectRequestedAliases(packages) {
     if (key === "") {
       continue; // The root project is checked against package.json instead.
     }
-    for (const { name, spec } of aliasSpecsOf(pkg)) {
+    for (const { field, name, spec } of aliasSpecsOf(pkg)) {
       let records = requested.get(name);
       if (!records) {
         records = [];
@@ -169,6 +172,8 @@ function collectRequestedAliases(packages) {
         requesterKey: key,
         target: aliasTarget(spec),
         resolvedKey: resolveRequestKey(packages, key, name),
+        optionalPeer:
+          field === "peerDependencies" && pkg.peerDependenciesMeta?.[name]?.optional === true,
       });
     }
   }
@@ -266,12 +271,15 @@ function verifyAliasRequestsResolve(packages, requestedAliases, errors) {
     if (allowedTarget === undefined) {
       continue; // Already reported by verifyRequestedAliases().
     }
-    for (const { requesterKey, target, resolvedKey } of records) {
+    for (const { requesterKey, target, resolvedKey, optionalPeer } of records) {
       if (target !== allowedTarget) {
         continue; // Already reported by verifyRequestedAliases().
       }
       const requesterName = installedNameForKey(requesterKey);
       if (resolvedKey === null) {
+        if (optionalPeer) {
+          continue; // An optional peer dependency that is not installed is fine.
+        }
         errors.push(
           `"${requesterName}" requests the npm alias "${aliasName}" but no lockfile entry provides it`,
         );
