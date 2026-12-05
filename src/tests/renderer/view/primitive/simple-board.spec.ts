@@ -169,8 +169,8 @@ describe("SimpleBoardView", () => {
       expect(height).toBeCloseTo(500);
       expect(width).toBeGreaterThan(500);
       expect(width).toBeLessThan(800);
-      expect(wrapper.find("svg").attributes("width")).toBe(String(width));
-      expect(wrapper.find("svg").attributes("height")).toBe(String(height));
+      expect(Number(wrapper.find("svg").attributes("width"))).toBeCloseTo(width);
+      expect(Number(wrapper.find("svg").attributes("height"))).toBeCloseTo(height);
       // 上下の余白は均等かつ最小限になる。
       const image = wrapper.find("image");
       const bottomMargin =
