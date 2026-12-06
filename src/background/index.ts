@@ -16,7 +16,13 @@ import {
   handleUserFile,
   validateHTTPRequest,
 } from "./security/http.js";
-import { getPortableExeDir, isDevelopment, isPortable, isTest } from "@/background/proc/env.js";
+import {
+  getPortableExeDir,
+  isDevelopment,
+  isPortable,
+  isTest,
+  isWindowsStore,
+} from "@/background/proc/env.js";
 import { setLanguage, t } from "@/common/i18n/index.js";
 import { parseProcessArgs } from "./proc/args.js";
 import contextMenu from "electron-context-menu";
@@ -78,6 +84,9 @@ getAppLogger().info("app: %s %s", app.getName(), app.getVersion(), app.getLocale
 getAppLogger().info("process argv: %s", process.argv.join(" "));
 if (isPortable()) {
   getAppLogger().info("portable mode: %s", getPortableExeDir());
+}
+if (isWindowsStore()) {
+  getAppLogger().info("windows store (appx) mode");
 }
 
 setLanguage(appSettings.language);

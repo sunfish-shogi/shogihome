@@ -26,6 +26,13 @@ export function getPortableExeDir(): string | undefined {
   return process.env.PORTABLE_EXECUTABLE_DIR;
 }
 
+/**
+ * APPX (Microsoft Store) パッケージとして実行されているかどうか。
+ */
+export function isWindowsStore(): boolean {
+  return !!process.windowsStore;
+}
+
 let tempPathForTesting: string;
 
 export function getTempPathForTesting(): string {
