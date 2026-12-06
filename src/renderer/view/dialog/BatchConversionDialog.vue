@@ -152,18 +152,21 @@
     <button class="wide" data-hotkey="Enter" @click="convert">
       {{ t.convert }}
     </button>
-    <button
-      v-if="appSettings.enableAppLog && appSettings.logLevel === LogLevel.DEBUG"
-      class="wide"
-      @click="openLogFile"
-    >
-      {{ t.openLogFile }}
-    </button>
-    <div v-else class="form-group warning">
-      <div class="note">
-        {{ t.forExportingConversionLogPleaseEnableAppLogsAndSetLogLevelDebugAndRestart }}
+    <!-- Store 版ではログの出力先 (AppData) をユーザーが参照できないため、ログに関する表示をしない。 -->
+    <template v-if="!isWindowsStore()">
+      <button
+        v-if="appSettings.enableAppLog && appSettings.logLevel === LogLevel.DEBUG"
+        class="wide"
+        @click="openLogFile"
+      >
+        {{ t.openLogFile }}
+      </button>
+      <div v-else class="form-group warning">
+        <div class="note">
+          {{ t.forExportingConversionLogPleaseEnableAppLogsAndSetLogLevelDebugAndRestart }}
+        </div>
       </div>
-    </div>
+    </template>
     <div class="main-buttons">
       <button data-hotkey="Escape" @click="onClose">{{ t.close }}</button>
     </div>
@@ -180,7 +183,7 @@ import {
   defaultBatchConversionSettings,
   SourceType,
 } from "@/common/settings/conversion";
-import api from "@/renderer/ipc/api";
+import api, { isWindowsStore } from "@/renderer/ipc/api";
 import { useStore } from "@/renderer/store";
 import { onMounted, ref } from "vue";
 import ToggleButton from "@/renderer/view/primitive/ToggleButton.vue";

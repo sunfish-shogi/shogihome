@@ -70,7 +70,10 @@ prefetchWindowsLogicalProcessorCount();
 
 const appSettings = loadAppSettingsOnce();
 for (const type of Object.values(LogType)) {
-  const destinations: LogDestination[] = isLogEnabled(type, appSettings) ? ["file"] : ["stdout"];
+  // Store 版ではログの出力先 (AppData) をユーザーが参照できず、設定画面にも項目が無いため、
+  // インストーラー版から引き継いだ設定でログが有効になっていてもファイルには出力しない。
+  const destinations: LogDestination[] =
+    !isWindowsStore() && isLogEnabled(type, appSettings) ? ["file"] : ["stdout"];
   setLogDestinations(type, destinations, appSettings.logLevel);
 }
 

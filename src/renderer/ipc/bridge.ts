@@ -181,5 +181,6 @@ export interface Bridge {
   getVersionStatus(): Promise<string>;
   checkUpdates(): Promise<void>;
   getPathForFile(file: File): string;
+  isWindowsStore(): boolean;
   onProgress(callback: (progress: number) => void): void;
 }

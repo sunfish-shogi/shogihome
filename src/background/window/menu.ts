@@ -49,6 +49,7 @@ import { BoardLayoutType } from "@/common/settings/layout.js";
 import { getCPUInfo } from "@/background/proc/state.js";
 import { outputStatsHTML } from "@/background/stats/html.js";
 import { checkUpdatesManually } from "@/background/version.js";
+import { isWindowsStore } from "@/background/proc/env.js";
 
 const isWin = process.platform === "win32";
 const isMac = process.platform === "darwin";
@@ -89,6 +90,7 @@ function menuItem(
 let fullScreenNotiSent = false;
 
 function createMenuTemplate(window: BrowserWindow) {
+  const isStore = isWindowsStore();
   const menuTemplate: Array<MenuItemConstructorOptions | MenuItem> = [
     {
       label: t.file,
@@ -452,44 +454,49 @@ function createMenuTemplate(window: BrowserWindow) {
             openAutoSaveDirectoryForCSA().catch(sendError);
           },
         },
-        {
-          type: "separator",
-        },
-        {
-          label: t.forDevelopers,
-          submenu: [
-            {
-              label: t.app,
-              click: () => {
-                openPath(path.dirname(getAppPath("exe"))).catch(sendError);
+        // Store 版では AppData 内のフォルダをパッケージ外のエクスプローラーから参照できないため表示しない。
+        ...(isStore
+          ? []
+          : ([
+              {
+                type: "separator",
               },
-            },
-            {
-              label: t.settings,
-              click: () => {
-                openSettingsDirectory().catch(sendError);
+              {
+                label: t.forDevelopers,
+                submenu: [
+                  {
+                    label: t.app,
+                    click: () => {
+                      openPath(path.dirname(getAppPath("exe"))).catch(sendError);
+                    },
+                  },
+                  {
+                    label: t.settings,
+                    click: () => {
+                      openSettingsDirectory().catch(sendError);
+                    },
+                  },
+                  {
+                    label: t.log,
+                    click: () => {
+                      openPath(getRootLogDir()).catch(sendError);
+                    },
+                  },
+                  {
+                    label: t.cache,
+                    click: () => {
+                      openCacheDirectory().catch(sendError);
+                    },
+                  },
+                  {
+                    label: t.downloadedEngines,
+                    click: () => {
+                      openEnginePackagesDirectory().catch(sendError);
+                    },
+                  },
+                ],
               },
-            },
-            {
-              label: t.log,
-              click: () => {
-                openPath(getRootLogDir()).catch(sendError);
-              },
-            },
-            {
-              label: t.cache,
-              click: () => {
-                openCacheDirectory().catch(sendError);
-              },
-            },
-            {
-              label: t.downloadedEngines,
-              click: () => {
-                openEnginePackagesDirectory().catch(sendError);
-              },
-            },
-          ],
-        },
+            ] as MenuItemConstructorOptions[])),
       ],
     },
     {
@@ -509,74 +516,79 @@ function createMenuTemplate(window: BrowserWindow) {
           },
           accelerator: "CmdOrCtrl+Shift+M",
         },
-        {
-          label: t.logFile,
-          submenu: [
-            {
-              label: t.openAppLog,
-              click: () => {
-                openPath(getLogFilePath(LogType.APP)).catch(sendError);
+        // Store 版ではログの出力先 (AppData) をユーザーが参照できないため表示しない。
+        ...(isStore
+          ? []
+          : ([
+              {
+                label: t.logFile,
+                submenu: [
+                  {
+                    label: t.openAppLog,
+                    click: () => {
+                      openPath(getLogFilePath(LogType.APP)).catch(sendError);
+                    },
+                  },
+                  {
+                    label: t.openUSILog,
+                    click: () => {
+                      openPath(getLogFilePath(LogType.USI)).catch(sendError);
+                    },
+                  },
+                  {
+                    label: t.openCSALog,
+                    click: () => {
+                      openPath(getLogFilePath(LogType.CSA)).catch(sendError);
+                    },
+                  },
+                  {
+                    type: "separator",
+                  },
+                  {
+                    label: t.tailAppLog + (isWin ? " (PowerShell)" : ""),
+                    click: () => {
+                      tailLogFile(LogType.APP);
+                    },
+                    enabled: isWin || isMac,
+                  },
+                  {
+                    label: t.tailUSILog + (isWin ? " (PowerShell)" : ""),
+                    click: () => {
+                      tailLogFile(LogType.USI);
+                    },
+                    enabled: isWin || isMac,
+                  },
+                  {
+                    label: t.tailCSALog + (isWin ? " (PowerShell)" : ""),
+                    click: () => {
+                      tailLogFile(LogType.CSA);
+                    },
+                    enabled: isWin || isMac,
+                  },
+                  {
+                    type: "separator",
+                  },
+                  {
+                    label: t.copyAppLogTailCommand + (isWin ? " (PowerShell)" : ""),
+                    click: () => {
+                      clipboard.writeText(getTailCommand(LogType.APP));
+                    },
+                  },
+                  {
+                    label: t.copyUSILogTailCommand + (isWin ? " (PowerShell)" : ""),
+                    click: () => {
+                      clipboard.writeText(getTailCommand(LogType.USI));
+                    },
+                  },
+                  {
+                    label: t.copyCSALogTailCommand + (isWin ? " (PowerShell)" : ""),
+                    click: () => {
+                      clipboard.writeText(getTailCommand(LogType.CSA));
+                    },
+                  },
+                ],
               },
-            },
-            {
-              label: t.openUSILog,
-              click: () => {
-                openPath(getLogFilePath(LogType.USI)).catch(sendError);
-              },
-            },
-            {
-              label: t.openCSALog,
-              click: () => {
-                openPath(getLogFilePath(LogType.CSA)).catch(sendError);
-              },
-            },
-            {
-              type: "separator",
-            },
-            {
-              label: t.tailAppLog + (isWin ? " (PowerShell)" : ""),
-              click: () => {
-                tailLogFile(LogType.APP);
-              },
-              enabled: isWin || isMac,
-            },
-            {
-              label: t.tailUSILog + (isWin ? " (PowerShell)" : ""),
-              click: () => {
-                tailLogFile(LogType.USI);
-              },
-              enabled: isWin || isMac,
-            },
-            {
-              label: t.tailCSALog + (isWin ? " (PowerShell)" : ""),
-              click: () => {
-                tailLogFile(LogType.CSA);
-              },
-              enabled: isWin || isMac,
-            },
-            {
-              type: "separator",
-            },
-            {
-              label: t.copyAppLogTailCommand + (isWin ? " (PowerShell)" : ""),
-              click: () => {
-                clipboard.writeText(getTailCommand(LogType.APP));
-              },
-            },
-            {
-              label: t.copyUSILogTailCommand + (isWin ? " (PowerShell)" : ""),
-              click: () => {
-                clipboard.writeText(getTailCommand(LogType.USI));
-              },
-            },
-            {
-              label: t.copyCSALogTailCommand + (isWin ? " (PowerShell)" : ""),
-              click: () => {
-                clipboard.writeText(getTailCommand(LogType.CSA));
-              },
-            },
-          ],
-        },
+            ] as MenuItemConstructorOptions[])),
         menuItem(`${t.launchUSIEngine}(${t.adminMode})`, MenuEvent.LAUNCH_USI_ENGINE, [
           AppState.NORMAL,
         ]),
@@ -612,12 +624,17 @@ function createMenuTemplate(window: BrowserWindow) {
         {
           type: "separator",
         },
-        {
-          label: t.statisticsReport,
-          click: () => {
-            outputStatsHTML().catch(sendError);
-          },
-        },
+        // Store 版では AppData に出力したファイルをパッケージ外のブラウザーから参照できないため表示しない。
+        ...(isStore
+          ? []
+          : ([
+              {
+                label: t.statisticsReport,
+                click: () => {
+                  outputStatsHTML().catch(sendError);
+                },
+              },
+            ] as MenuItemConstructorOptions[])),
         {
           label: "CPU Information",
           click: async () => {

@@ -763,6 +763,9 @@ export const webAPI: Bridge = {
   getPathForFile(file: File): string {
     return file.name;
   },
+  isWindowsStore(): boolean {
+    return false;
+  },
   onProgress(): void {
     // Do Nothing
   },

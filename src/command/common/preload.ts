@@ -490,6 +490,9 @@ const bridge: Bridge = {
   getPathForFile() {
     throw new Error("This feature is not available on command line tool");
   },
+  isWindowsStore(): boolean {
+    return false;
+  },
   onProgress(): void {
     // Do Nothing
   },
