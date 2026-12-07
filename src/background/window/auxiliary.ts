@@ -1,5 +1,5 @@
 import { BrowserWindow } from "electron";
-import { getPreloadPath, isDevelopment, isTest } from "@/background/proc/env.js";
+import { getPreloadPath, isDevelopment, isTest, isWindowsStore } from "@/background/proc/env.js";
 import { getAppLogger } from "@/background/log.js";
 
 export function createAuxiliaryWindow(
@@ -11,6 +11,8 @@ export function createAuxiliaryWindow(
   const win = new BrowserWindow({
     webPreferences: {
       preload: getPreloadPath(),
+      // Store 版では開発者ツールを無効にする。
+      devTools: !isWindowsStore(),
       // NOTE: 現状、子ウィンドウではタイマーの実行が抑制されても困るケースが無いので、スロットリングは有効(デフォルト)にしておく。
       //backgroundThrottling: false,
     },

@@ -502,13 +502,18 @@ function createMenuTemplate(window: BrowserWindow) {
     {
       label: t.debug,
       submenu: [
-        {
-          label: t.toggleDevTools,
-          role: "toggleDevTools",
-        },
-        {
-          type: "separator",
-        },
+        // Store 版では開発者ツールを無効にしているため表示しない。
+        ...(isStore
+          ? []
+          : ([
+              {
+                label: t.toggleDevTools,
+                role: "toggleDevTools",
+              },
+              {
+                type: "separator",
+              },
+            ] as MenuItemConstructorOptions[])),
         {
           label: t.openMonitorWindow,
           click: () => {
@@ -713,26 +718,31 @@ function createMenuTemplate(window: BrowserWindow) {
           label: t.openUserGuide,
           click: openHowToUse,
         },
-        {
-          label: t.openLatestReleasePage,
-          click: () => {
-            openLatestReleasePage().catch(sendError);
-          },
-        },
-        {
-          label: t.openStableReleasePage,
-          click: () => {
-            openStableReleasePage().catch(sendError);
-          },
-        },
-        {
-          label: t.checkForUpdates,
-          click: () => {
-            checkUpdatesManually(sendUpdateCheckResult).catch((e) => {
-              sendError(new Error(`${t.failedToCheckUpdates}: ${e}`));
-            });
-          },
-        },
+        // Store 版の更新は Microsoft Store が行うため、リリースページと更新の確認を表示しない。
+        ...(isStore
+          ? []
+          : ([
+              {
+                label: t.openLatestReleasePage,
+                click: () => {
+                  openLatestReleasePage().catch(sendError);
+                },
+              },
+              {
+                label: t.openStableReleasePage,
+                click: () => {
+                  openStableReleasePage().catch(sendError);
+                },
+              },
+              {
+                label: t.checkForUpdates,
+                click: () => {
+                  checkUpdatesManually(sendUpdateCheckResult).catch((e) => {
+                    sendError(new Error(`${t.failedToCheckUpdates}: ${e}`));
+                  });
+                },
+              },
+            ] as MenuItemConstructorOptions[])),
         {
           label: t.license,
           submenu: [

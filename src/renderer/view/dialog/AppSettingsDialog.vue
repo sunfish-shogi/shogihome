@@ -759,15 +759,16 @@
         <div class="form-item-label-wide">{{ t.installed }}</div>
         {{ appInfo.appVersion }} ({{ appInfo.buildVersion }})
       </div>
-      <div class="form-item">
+      <!-- Store 版の更新は Microsoft Store が行うため、インストール済みのバージョンのみ表示する。 -->
+      <div v-if="!isWindowsStore()" class="form-item">
         <div class="form-item-label-wide">{{ t.latest }}</div>
         {{ versionStatus.knownReleases?.latest.version ?? t.unknown }}
       </div>
-      <div class="form-item">
+      <div v-if="!isWindowsStore()" class="form-item">
         <div class="form-item-label-wide">{{ t.stable }}</div>
         {{ versionStatus.knownReleases?.stable.version ?? t.unknown }}
       </div>
-      <div v-if="isNative()" class="form-item">
+      <div v-if="isNative() && !isWindowsStore()" class="form-item">
         <button class="thin" @click="checkForUpdates">{{ t.checkForUpdates }}</button>
       </div>
     </div>
