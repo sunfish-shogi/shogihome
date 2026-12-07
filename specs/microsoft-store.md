@@ -55,8 +55,16 @@ electron-builder は `makepri.exe` で `resources.pri` を作り、Windows が�
 | `Square150x150Logo` | Windows 10 のタイル (中)                           | アイコンは高さの 80% |
 | `Wide310x150Logo`   | Windows 10 のタイル (横長)                         | アイコンは高さの 80% |
 
-`Square44x44Logo` の `targetsize-*_altform-unplated` は背景のプレートを付けずに表示するための画像。
-これが無いと、スタートメニューやタスクバーではプレート付きの画像が縮小して表示され、他のアプリよりアイコンが小さく見える。
+`Square44x44Logo` の `targetsize-*` は次の 3 系統を用意する (Microsoft のドキュメントでいずれも必須とされている)。
+
+| 修飾子                               | 用途                       |
+| ------------------------------------ | -------------------------- |
+| `targetsize-*`                       | 既定 (プレート付き)        |
+| `targetsize-*_altform-unplated`      | プレートなし・ダークテーマ |
+| `targetsize-*_altform-lightunplated` | プレートなし・ライトテーマ |
+
+プレートなしの画像が無いと、スタートメニューやタスクバーではプレート付きの画像が縮小して表示され、
+他のアプリよりアイコンが小さく見える。ShogiHome のアイコンは明るい背景でも暗い背景でも見えるため、3 系統とも同じ画像を複製している。
 
 `build/icon.png` (512x512) から ImageMagick で生成した (`build/appx` で実行):
 
@@ -73,10 +81,11 @@ for s in 100 125 150 200 400; do
   convert $src -resize ${i}x${i} -background none -gravity center -extent ${h}x${h} -strip Square150x150Logo.scale-$s.png
   convert $src -resize ${i}x${i} -background none -gravity center -extent ${w}x${h} -strip Wide310x150Logo.scale-$s.png
 done
-# スタートメニュー・タスクバーなど用。unplated が無いとプレート付きで小さく表示される。
+# スタートメニュー・タスクバーなど用。既定・ダークテーマ・ライトテーマの 3 系統に同じ画像を使う。
 for t in 16 24 32 48 256; do
   convert $src -resize ${t}x${t} -strip Square44x44Logo.targetsize-$t.png
   cp Square44x44Logo.targetsize-$t.png Square44x44Logo.targetsize-${t}_altform-unplated.png
+  cp Square44x44Logo.targetsize-$t.png Square44x44Logo.targetsize-${t}_altform-lightunplated.png
 done
 ```
 
