@@ -44,14 +44,40 @@ APPX のバージョンは `major.minor.patch.0` の 4 桁になる。プレリ�
 
 ### タイル画像
 
-`build/appx/` に置いた画像が使われる。`build/icon.png` から ImageMagick で生成した:
+`build/appx/` に置いた画像が使われる。ファイル名に `.scale-*` や `.targetsize-*` の修飾子が付いた画像があると、
+electron-builder は `makepri.exe` で `resources.pri` を作り、Windows が表示倍率や表示サイズに合う画像を選ぶ。
+修飾子の無いファイル (`Square44x44Logo.png` など) は `scale-100` と候補が重複しないよう置かない。
+
+| 画像                | 主な用途                                           | 余白                 |
+| ------------------- | -------------------------------------------------- | -------------------- |
+| `Square44x44Logo`   | スタートメニュー・タスクバー・エクスプローラーなど | なし                 |
+| `StoreLogo`         | Store・インストーラー                              | なし                 |
+| `Square150x150Logo` | Windows 10 のタイル (中)                           | アイコンは高さの 80% |
+| `Wide310x150Logo`   | Windows 10 のタイル (横長)                         | アイコンは高さの 80% |
+
+`Square44x44Logo` の `targetsize-*_altform-unplated` は背景のプレートを付けずに表示するための画像。
+これが無いと、スタートメニューやタスクバーではプレート付きの画像が縮小して表示され、他のアプリよりアイコンが小さく見える。
+
+`build/icon.png` (512x512) から ImageMagick で生成した (`build/appx` で実行):
 
 ```bash
-cd build/appx
-convert ../icon.png -resize 50x50 -strip StoreLogo.png
-convert ../icon.png -resize 44x44 -strip Square44x44Logo.png
-convert ../icon.png -resize 100x100 -background none -gravity center -extent 150x150 -strip Square150x150Logo.png
-convert ../icon.png -resize 100x100 -background none -gravity center -extent 310x150 -strip Wide310x150Logo.png
+src=../icon.png
+# 基準サイズ × 倍率 (%) を四捨五入する
+px() { echo $(( ($1 * $2 + 50) / 100 )); }
+for s in 100 125 150 200 400; do
+  # Square44x44Logo・StoreLogo: 余白なし
+  a=$(px 44 $s); convert $src -resize ${a}x${a} -strip Square44x44Logo.scale-$s.png
+  a=$(px 50 $s); convert $src -resize ${a}x${a} -strip StoreLogo.scale-$s.png
+  # タイル: アイコンを高さの 80% にする
+  i=$(px 120 $s); h=$(px 150 $s); w=$(px 310 $s)
+  convert $src -resize ${i}x${i} -background none -gravity center -extent ${h}x${h} -strip Square150x150Logo.scale-$s.png
+  convert $src -resize ${i}x${i} -background none -gravity center -extent ${w}x${h} -strip Wide310x150Logo.scale-$s.png
+done
+# スタートメニュー・タスクバーなど用。unplated が無いとプレート付きで小さく表示される。
+for t in 16 24 32 48 256; do
+  convert $src -resize ${t}x${t} -strip Square44x44Logo.targetsize-$t.png
+  cp Square44x44Logo.targetsize-$t.png Square44x44Logo.targetsize-${t}_altform-unplated.png
+done
 ```
 
 ## ローカルでのインストール (動作確認用)
