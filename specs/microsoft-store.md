@@ -93,50 +93,72 @@ Add-AppxPackage .\dist\ShogiHome-<version>-x64.appx
 
 アンインストールは `Get-AppxPackage ShogiHome | Remove-AppxPackage`。
 
-### GitHub Actions の例
+## Store 提出用のビルド (GitHub Actions)
 
-証明書をジョブ内で作れば Secrets は不要。生成物 (`.appx` と `.cer`) をダウンロードして上の手順で入れる。
+Store 提出用のパッケージは未署名でよいため、証明書は使わない (Store 側で署名される)。
+Partner Center の「製品 ID」→「パッケージ ID」の値をリポジトリの Variables (Settings → Secrets and variables →
+Actions → Variables) に登録しておく。いずれもパッケージの Manifest に書かれる公開情報なので Secrets にする必要はない。
+
+| Variable                                | Partner Center の項目                   |
+| --------------------------------------- | --------------------------------------- |
+| `SHOGIHOME_APPX_IDENTITY_NAME`          | Package/Identity/Name                   |
+| `SHOGIHOME_APPX_PUBLISHER`              | Package/Identity/Publisher              |
+| `SHOGIHOME_APPX_PUBLISHER_DISPLAY_NAME` | Package/Properties/PublisherDisplayName |
+
+Workflow の例 (`.github/workflows/store.yml`)。提出するタグを選んで手動で実行し、生成物の `.appx` を
+Partner Center の提出画面からアップロードする。
 
 ```yaml
-appx:
-  runs-on: windows-latest
-  steps:
-    - run: git config --global core.autocrlf false
-    - uses: actions/checkout@... # 既存の Workflow と同じ
-      with:
-        persist-credentials: false
-    - uses: actions/setup-node@... # 既存の Workflow と同じ
-      with:
-        node-version: "24.22.1"
-        cache: "npm"
-    - run: npm ci --no-audit --no-fund --prefer-online
-    - name: Create test certificate
-      shell: pwsh
-      run: |
-        $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=ShogiHomeTest" `
-          -KeyUsage DigitalSignature -FriendlyName "ShogiHome APPX Test" `
-          -CertStoreLocation "Cert:\CurrentUser\My" `
-          -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
-        $password = ConvertTo-SecureString -String "test" -Force -AsPlainText
-        Export-PfxCertificate -Cert $cert -FilePath "$env:RUNNER_TEMP\test.pfx" -Password $password
-        New-Item -ItemType Directory -Force dist
-        Export-Certificate -Cert $cert -FilePath dist\shogihome-test.cer
-    - run: npm run electron:appx
-      env:
-        CSC_LINK: ${{ runner.temp }}\test.pfx
-        CSC_KEY_PASSWORD: test
-        SHOGIHOME_APPX_PUBLISHER: CN=ShogiHomeTest
-    - uses: actions/upload-artifact@... # 既存の Workflow と同じ
-      with:
-        name: appx-test
-        path: |
-          dist/*.appx
-          dist/shogihome-test.cer
+name: Microsoft Store
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+
+jobs:
+  appx:
+    runs-on: windows-latest
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@... # 既存の Workflow と同じ
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@... # 既存の Workflow と同じ
+        with:
+          node-version: "24.22.1"
+          cache: "npm"
+      - run: npm install -g npm@latest
+      - run: npm ci --no-audit --no-fund --prefer-online
+      # 値が無いと既定値 (Publisher は "CN=ms") で作られ、提出時に弾かれるため、先に検出する。
+      - name: Check package identity
+        shell: bash
+        run: |
+          for name in SHOGIHOME_APPX_IDENTITY_NAME SHOGIHOME_APPX_PUBLISHER SHOGIHOME_APPX_PUBLISHER_DISPLAY_NAME; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is not set"
+              exit 1
+            fi
+          done
+        env:
+          SHOGIHOME_APPX_IDENTITY_NAME: ${{ vars.SHOGIHOME_APPX_IDENTITY_NAME }}
+          SHOGIHOME_APPX_PUBLISHER: ${{ vars.SHOGIHOME_APPX_PUBLISHER }}
+          SHOGIHOME_APPX_PUBLISHER_DISPLAY_NAME: ${{ vars.SHOGIHOME_APPX_PUBLISHER_DISPLAY_NAME }}
+      - run: npm run electron:appx
+        env:
+          SHOGIHOME_APPX_IDENTITY_NAME: ${{ vars.SHOGIHOME_APPX_IDENTITY_NAME }}
+          SHOGIHOME_APPX_PUBLISHER: ${{ vars.SHOGIHOME_APPX_PUBLISHER }}
+          SHOGIHOME_APPX_PUBLISHER_DISPLAY_NAME: ${{ vars.SHOGIHOME_APPX_PUBLISHER_DISPLAY_NAME }}
+      - uses: actions/upload-artifact@... # 既存の Workflow と同じ
+        with:
+          name: appx
+          path: dist/*.appx
+          if-no-files-found: error
 ```
 
-Store 提出用 (未署名) にする場合は証明書の作成と `CSC_*` を除き、`SHOGIHOME_APPX_*` に
-Partner Center の値を与える。リリース Workflow に組み込む場合は
-`node scripts/archive.mjs win <tag> appx` で `release-<version>-appx.zip` を作れる。
+リリース Workflow に組み込む場合は、`node scripts/archive.mjs win <tag> appx` で
+`release-<version>-appx.zip` を作れる。
 
 ## APPX 環境での注意点
 
