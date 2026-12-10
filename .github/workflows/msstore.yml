@@ -8,6 +8,8 @@ on:
 
 jobs:
   appx:
+    environment:
+      name: msstore
     runs-on: windows-latest
     steps:
       # 値が無いと既定値 (Publisher は "CN=ms") で作られ、提出時に弾かれるため、先に検出する。
