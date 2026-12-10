@@ -1,0 +1,46 @@
+name: Microsoft Store
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+
+jobs:
+  appx:
+    runs-on: windows-latest
+    steps:
+      # 値が無いと既定値 (Publisher は "CN=ms") で作られ、提出時に弾かれるため、先に検出する。
+      - name: Check package identity
+        shell: bash
+        run: |
+          for name in SHOGIHOME_APPX_IDENTITY_NAME SHOGIHOME_APPX_PUBLISHER SHOGIHOME_APPX_PUBLISHER_DISPLAY_NAME; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is not set"
+              exit 1
+            fi
+          done
+        env:
+          SHOGIHOME_APPX_IDENTITY_NAME: ${{ vars.SHOGIHOME_APPX_IDENTITY_NAME }}
+          SHOGIHOME_APPX_PUBLISHER: ${{ vars.SHOGIHOME_APPX_PUBLISHER }}
+          SHOGIHOME_APPX_PUBLISHER_DISPLAY_NAME: ${{ vars.SHOGIHOME_APPX_PUBLISHER_DISPLAY_NAME }}
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.22.1"
+          cache: "npm"
+      - run: npm install -g npm@latest
+      - run: npm ci --no-audit --no-fund --prefer-online
+      - run: npm run electron:appx
+        env:
+          SHOGIHOME_APPX_IDENTITY_NAME: ${{ vars.SHOGIHOME_APPX_IDENTITY_NAME }}
+          SHOGIHOME_APPX_PUBLISHER: ${{ vars.SHOGIHOME_APPX_PUBLISHER }}
+          SHOGIHOME_APPX_PUBLISHER_DISPLAY_NAME: ${{ vars.SHOGIHOME_APPX_PUBLISHER_DISPLAY_NAME }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: appx
+          path: dist/*.appx
+          if-no-files-found: error
