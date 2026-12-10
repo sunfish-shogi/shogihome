@@ -67,6 +67,21 @@ const config = {
     allowElevation: false,
     packElevateHelper: false,
   },
+  // Microsoft Store 向け APPX パッケージ (`node scripts/build.mjs appx`)
+  // Store 提出時は Partner Center で予約した値を環境変数で与える。詳細は specs/microsoft-store.md を参照。
+  appx: {
+    identityName: process.env.SHOGIHOME_APPX_IDENTITY_NAME || "ShogiHome",
+    applicationId: "ShogiHome",
+    displayName: "ShogiHome",
+    // 署名証明書を与えない場合は未署名 (Store 提出専用) としてビルドされ、
+    // publisher 未指定時は electron-builder の既定値 "CN=ms" になる。
+    // 署名する場合は証明書のサブジェクトと一致していなければならない。
+    publisher: process.env.SHOGIHOME_APPX_PUBLISHER || undefined,
+    publisherDisplayName: process.env.SHOGIHOME_APPX_PUBLISHER_DISPLAY_NAME || "Kubo Ryosuke",
+    languages: ["ja-JP", "en-US"],
+    backgroundColor: "transparent",
+    artifactName: "${productName}-${version}-${arch}.${ext}",
+  },
   mac: {
     electronLanguages: ["en", "ja"],
     fileAssociations: {

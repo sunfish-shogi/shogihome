@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Release, Releases, VersionStatus } from "@/common/version.js";
-import { isDevelopment, isTest } from "@/background/proc/env.js";
+import { isDevelopment, isTest, isWindowsStore } from "@/background/proc/env.js";
 import { exists } from "@/background/helpers/file.js";
 import { fetch } from "@/background/helpers/http.js";
 import * as semver from "semver";
@@ -220,6 +220,12 @@ function suggestUpdate(
 }
 
 export async function checkUpdates(notify: (message: string, url?: string) => void) {
+  // Store 版の更新は Microsoft Store が行うため、更新を確認しない。
+  if (isWindowsStore()) {
+    getAppLogger().debug(`skip checking new release (windows store)`);
+    return;
+  }
+
   const last = await readStatus();
 
   // 前回のチェックから一定時間が経過していなければ何もしない。
@@ -244,6 +250,12 @@ export async function checkUpdates(notify: (message: string, url?: string) => vo
 }
 
 export async function checkUpdatesManually(notify: (message: string, url?: string) => void) {
+  // Store 版の更新は Microsoft Store が行うため、更新を確認しない (呼び出し元の UI も表示しない)。
+  if (isWindowsStore()) {
+    getAppLogger().debug(`skip checking new release manually (windows store)`);
+    return;
+  }
+
   const last = await readStatus();
 
   getAppLogger().info("check new release manually");

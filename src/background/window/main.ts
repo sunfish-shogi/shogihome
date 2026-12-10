@@ -16,7 +16,7 @@ import {
 import { buildWindowSettings } from "@/common/settings/window.js";
 import { getAppLogger } from "@/background/log.js";
 import { AppState } from "@/common/control/state.js";
-import { getPreloadPath, isDevelopment, isTest } from "@/background/proc/env.js";
+import { getPreloadPath, isDevelopment, isTest, isWindowsStore } from "@/background/proc/env.js";
 import { checkUpdates } from "@/background/version.js";
 import { setupMenu } from "@/background/window/menu.js";
 import { t } from "@/common/i18n/index.js";
@@ -36,6 +36,8 @@ export function createWindow(onClosed: () => void) {
     fullscreen: settings.fullscreen,
     webPreferences: {
       preload: getPreloadPath(),
+      // Store 版では開発者ツールを無効にする。
+      devTools: !isWindowsStore(),
       // 対局や棋譜解析の用途では処理の遅延が致命的なのでスロットリングを無効にする。
       backgroundThrottling: false,
     },

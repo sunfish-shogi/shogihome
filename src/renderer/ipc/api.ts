@@ -510,6 +510,13 @@ export function isNative(): boolean {
   return !!getWindowObject().electronShogiAPI;
 }
 
+/**
+ * APPX (Microsoft Store) パッケージとして実行されているかどうか。
+ */
+export function isWindowsStore(): boolean {
+  return bridge.isWindowsStore();
+}
+
 export function isMobileWebApp(): boolean {
   if (isNative()) {
     return false;

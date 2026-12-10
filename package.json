@@ -39,6 +39,7 @@
     "electron:serve": "npm run electron:compile:serve && concurrently --kill-others vite \"electron --remote-debugging-port=9223 .\" \"tsc --project ./tsconfig.bg.json --sourceMap -w\" \"tsc-alias --project ./tsconfig.bg.json -w\" \"node ./scripts/fake-release-api.mjs\"",
     "electron:build": "npm run electron:pack && node scripts/build.mjs",
     "electron:portable": "npm run electron:pack && node scripts/build.mjs portable",
+    "electron:appx": "npm run electron:pack && node scripts/build.mjs appx",
     "electron:preview": "npm run electron:compile-all && electron .",
     "license": "node scripts/report-license.mjs",
     "license:commit": "npm run license && git add . && git commit -m \"license\" || git diff",

@@ -36,12 +36,17 @@ function createArchive(outputPath, globPattern) {
 
 switch (platform) {
   case "win":
-    await createArchive(
-      variant === "portable"
-        ? `dist/release-${version}-portable.zip`
-        : `dist/release-${version}-win.zip`,
-      "*.exe",
-    );
+    switch (variant) {
+      case "portable":
+        await createArchive(`dist/release-${version}-portable.zip`, "*.exe");
+        break;
+      case "appx":
+        await createArchive(`dist/release-${version}-appx.zip`, "*.appx");
+        break;
+      default:
+        await createArchive(`dist/release-${version}-win.zip`, "*.exe");
+        break;
+    }
     break;
   case "mac":
     await createArchive(`dist/release-${version}-mac.zip`, "*.dmg");

@@ -759,21 +759,23 @@
         <div class="form-item-label-wide">{{ t.installed }}</div>
         {{ appInfo.appVersion }} ({{ appInfo.buildVersion }})
       </div>
-      <div class="form-item">
+      <!-- Store 版の更新は Microsoft Store が行うため、インストール済みのバージョンのみ表示する。 -->
+      <div v-if="!isWindowsStore()" class="form-item">
         <div class="form-item-label-wide">{{ t.latest }}</div>
         {{ versionStatus.knownReleases?.latest.version ?? t.unknown }}
       </div>
-      <div class="form-item">
+      <div v-if="!isWindowsStore()" class="form-item">
         <div class="form-item-label-wide">{{ t.stable }}</div>
         {{ versionStatus.knownReleases?.stable.version ?? t.unknown }}
       </div>
-      <div v-if="isNative()" class="form-item">
+      <div v-if="isNative() && !isWindowsStore()" class="form-item">
         <button class="thin" @click="checkForUpdates">{{ t.checkForUpdates }}</button>
       </div>
     </div>
     <!-- 開発者向け -->
     <div v-if="!isMobileWebApp()" v-show="selectedTab === 'developer'" class="scroll settings">
-      <div class="form-group warning">
+      <!-- Store 版ではログの出力先 (AppData) をユーザーが参照できないため、ログの設定を表示しない。 -->
+      <div v-if="!isWindowsStore()" class="form-group warning">
         <div v-if="!isNative()" class="note">
           {{ t.inBrowserLogsOutputToConsoleAndIgnoreThisSetting }}
         </div>
@@ -788,22 +790,22 @@
         </div>
       </div>
       <!-- アプリログを出力 -->
-      <div class="form-item">
+      <div v-if="!isWindowsStore()" class="form-item">
         <div class="form-item-label-wide">{{ t.enableAppLog }}</div>
         <ToggleButton v-model:value="update.enableAppLog" />
       </div>
       <!-- USI通信ログを出力 -->
-      <div class="form-item">
+      <div v-if="!isWindowsStore()" class="form-item">
         <div class="form-item-label-wide">{{ t.enableUSILog }}</div>
         <ToggleButton v-model:value="update.enableUSILog" />
       </div>
       <!-- CSA通信ログを出力 -->
-      <div class="form-item">
+      <div v-if="!isWindowsStore()" class="form-item">
         <div class="form-item-label-wide">{{ t.enableCSALog }}</div>
         <ToggleButton v-model:value="update.enableCSALog" />
       </div>
       <!-- ログレベル -->
-      <div class="form-item">
+      <div v-if="!isWindowsStore()" class="form-item">
         <div class="form-item-label-wide">{{ t.logLevel }}</div>
         <HorizontalSelector
           v-model:value="update.logLevel"
@@ -873,7 +875,7 @@ import { CustomImageType } from "@/common/settings/image";
 import ToggleButton from "@/renderer/view/primitive/ToggleButton.vue";
 import { useStore } from "@/renderer/store";
 import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
-import api, { appInfo, isMobileWebApp, isNative } from "@/renderer/ipc/api";
+import api, { appInfo, isMobileWebApp, isNative, isWindowsStore } from "@/renderer/ipc/api";
 import { useAppSettings } from "@/renderer/store/settings";
 import { LogLevel } from "@/common/log";
 import HorizontalSelector from "@/renderer/view/primitive/HorizontalSelector.vue";
