@@ -2,7 +2,8 @@
   <DialogFrame limited @cancel="onCancel">
     <div class="title">{{ t.csaProtocolOnlineGame }}</div>
     <div class="form-group scroll">
-      <div v-if="!logEnabled" class="form-group warning">
+      <!-- Store 版ではログを出力できず、設定画面にも項目が無いため表示しない。 -->
+      <div v-if="!logEnabled && !isWindowsStore()" class="form-group warning">
         <div class="note">
           {{ t.someLogsDisabled }}<br />
           {{ t.logsRecommendedForCSAProtocol }}<br />
@@ -256,7 +257,7 @@ import YAML from "yaml";
 import { t } from "@/common/i18n";
 import { USIEngine, USIEngines, getPredefinedUSIEngineTag } from "@/common/settings/usi";
 import { ref, onMounted, computed } from "vue";
-import api from "@/renderer/ipc/api";
+import api, { isWindowsStore } from "@/renderer/ipc/api";
 import { useStore } from "@/renderer/store";
 import {
   CSAProtocolVersion,
