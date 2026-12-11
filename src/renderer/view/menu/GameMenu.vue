@@ -12,7 +12,7 @@
           <Icon :icon="IconType.GAME" />
           <div class="label">{{ t.offlineGame }}</div>
         </button>
-        <button v-if="!isWindowsStore()" @click="onCSAGame">
+        <button @click="onCSAGame">
           <Icon :icon="IconType.INTERNET" />
           <div class="label">{{ t.csaOnlineGame }}</div>
         </button>
@@ -27,7 +27,6 @@ import { showModalDialog } from "@/renderer/helpers/dialog.js";
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import Icon from "@/renderer/view/primitive/Icon.vue";
 import { IconType } from "@/renderer/assets/icons";
-import { isWindowsStore } from "@/renderer/ipc/api";
 import { useStore } from "@/renderer/store";
 import { installHotKeyForDialog, uninstallHotKeyForDialog } from "@/renderer/devices/hotkey";
 
@@ -41,11 +40,6 @@ const onClose = () => {
   emit("close");
 };
 onMounted(() => {
-  // Store 版では CSA プロトコルによる通信対局を使用できないため、ローカル対局のダイアログへ直接遷移する。
-  if (isWindowsStore()) {
-    onLocalGame();
-    return;
-  }
   showModalDialog(dialog.value, onClose);
   installHotKeyForDialog(dialog.value);
 });

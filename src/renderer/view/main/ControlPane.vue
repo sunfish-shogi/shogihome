@@ -195,6 +195,7 @@ export enum ControlGroup {
 
 <script setup lang="ts">
 import { t } from "@/common/i18n";
+import { isWindowsStore } from "@/renderer/ipc/api";
 import { useStore } from "@/renderer/store";
 import { onBeforeUnmount, onMounted, PropType, ref } from "vue";
 import Icon from "@/renderer/view/primitive/Icon.vue";
@@ -237,6 +238,11 @@ onBeforeUnmount(() => {
 });
 
 const onGame = () => {
+  // Store 版では CSA プロトコルによる通信対局を使用できないため、ローカル対局のダイアログへ直接遷移する。
+  if (isWindowsStore()) {
+    store.showGameDialog();
+    return;
+  }
   isGameMenuVisible.value = true;
 };
 
