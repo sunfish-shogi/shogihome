@@ -128,23 +128,31 @@ function createMenuTemplate(window: BrowserWindow) {
           "CmdOrCtrl+Shift+E",
         ),
         { type: "separator" },
-        {
-          label: `${t.openAutoSaveDirectory}`,
-          submenu: [
-            {
-              label: t.offlineGame,
+        // Store 版では CSA プロトコルによる通信対局を使用できないため、対局の保存先のみ開く。
+        isStore
+          ? {
+              label: t.openAutoSaveDirectory,
               click: () => {
                 openAutoSaveDirectory().catch(sendError);
               },
+            }
+          : {
+              label: `${t.openAutoSaveDirectory}`,
+              submenu: [
+                {
+                  label: t.offlineGame,
+                  click: () => {
+                    openAutoSaveDirectory().catch(sendError);
+                  },
+                },
+                {
+                  label: t.csaOnlineGame,
+                  click: () => {
+                    openAutoSaveDirectoryForCSA().catch(sendError);
+                  },
+                },
+              ],
             },
-            {
-              label: t.csaOnlineGame,
-              click: () => {
-                openAutoSaveDirectoryForCSA().catch(sendError);
-              },
-            },
-          ],
-        },
         { type: "separator" },
         isMac ? { role: "close", label: t.close } : { role: "quit", label: t.quit },
       ],
@@ -246,14 +254,16 @@ function createMenuTemplate(window: BrowserWindow) {
       label: t.game,
       submenu: [
         menuItem(t.game, MenuEvent.START_GAME, [AppState.NORMAL], "CmdOrCtrl+G"),
-        menuItem(t.csaOnlineGame, MenuEvent.START_CSA_GAME, [AppState.NORMAL]),
+        ...(isStore
+          ? []
+          : [menuItem(t.csaOnlineGame, MenuEvent.START_CSA_GAME, [AppState.NORMAL])]),
         { type: "separator" },
         menuItem(t.interrupt, MenuEvent.STOP_GAME, [AppState.GAME, AppState.PARALLEL_GAME]),
         menuItem(t.resign, MenuEvent.RESIGN, [AppState.GAME, AppState.CSA_GAME]),
         menuItem(t.winByDeclaration, MenuEvent.WIN, [AppState.GAME, AppState.CSA_GAME]),
         { type: "separator" },
-        menuItem(t.logout, MenuEvent.LOGOUT, [AppState.CSA_GAME]),
-        { type: "separator" },
+        ...(isStore ? [] : [menuItem(t.logout, MenuEvent.LOGOUT, [AppState.CSA_GAME])]),
+        ...(isStore ? [] : [{ type: "separator" } as MenuItemConstructorOptions]),
         menuItem(t.calculateJishogiPoints, MenuEvent.CALCULATE_POINTS, null),
         menuItem(t.displayGameResults, MenuEvent.DISPLAY_GAME_RESULTS, [AppState.GAME]),
       ],
@@ -448,12 +458,16 @@ function createMenuTemplate(window: BrowserWindow) {
             openAutoSaveDirectory().catch(sendError);
           },
         },
-        {
-          label: `${t.autoSaving} (CSA)`,
-          click: () => {
-            openAutoSaveDirectoryForCSA().catch(sendError);
-          },
-        },
+        ...(isStore
+          ? []
+          : ([
+              {
+                label: `${t.autoSaving} (CSA)`,
+                click: () => {
+                  openAutoSaveDirectoryForCSA().catch(sendError);
+                },
+              },
+            ] as MenuItemConstructorOptions[])),
         // Store 版では AppData 内のフォルダをパッケージ外のエクスプローラーから参照できないため表示しない。
         ...(isStore
           ? []
@@ -597,9 +611,13 @@ function createMenuTemplate(window: BrowserWindow) {
         menuItem(`${t.launchUSIEngine}(${t.adminMode})`, MenuEvent.LAUNCH_USI_ENGINE, [
           AppState.NORMAL,
         ]),
-        menuItem(`${t.connectToCSAServer}(${t.adminMode})`, MenuEvent.CONNECT_TO_CSA_SERVER, [
-          AppState.NORMAL,
-        ]),
+        ...(isStore
+          ? []
+          : [
+              menuItem(`${t.connectToCSAServer}(${t.adminMode})`, MenuEvent.CONNECT_TO_CSA_SERVER, [
+                AppState.NORMAL,
+              ]),
+            ]),
         {
           type: "separator",
         },

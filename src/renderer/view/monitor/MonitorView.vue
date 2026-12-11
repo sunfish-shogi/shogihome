@@ -7,7 +7,7 @@
             {{ t.updatedAt }}: {{ updatedMs ? getDateTimeStringMs(new Date(updatedMs)) : "---" }}
           </div>
           <div>{{ t.usiEngine }}: {{ states.usiSessions.length }}</div>
-          <div>{{ t.csaServer }}: {{ states.csaSessions.length }}</div>
+          <div v-if="!isStore">{{ t.csaServer }}: {{ states.csaSessions.length }}</div>
         </div>
         <div v-if="updatedMs" class="main" :style="{ height: `${size.height - 38}px` }">
           <div v-if="states.usiSessions.length === 0" class="entry">
@@ -72,10 +72,14 @@
               <button @click="sendUSIQuit(session)">{{ t.forceQuit }}</button>
             </div>
           </div>
-          <div v-if="states.csaSessions.length === 0" class="entry">
+          <div v-if="!isStore && states.csaSessions.length === 0" class="entry">
             <div class="label">{{ t.noConnectedCSAServer }}</div>
           </div>
-          <div v-for="session of states.csaSessions" :key="session.sessionID" class="entry">
+          <div
+            v-for="session of isStore ? [] : states.csaSessions"
+            :key="session.sessionID"
+            class="entry"
+          >
             <div v-if="session.closed" class="label warning">
               {{ t.willBeRemovedFromTheListSoon }}
             </div>
@@ -156,7 +160,7 @@ import {
   USISessionState,
 } from "@/common/advanced/monitor";
 import { PromptTarget } from "@/common/advanced/prompt";
-import api from "@/renderer/ipc/api";
+import api, { isWindowsStore } from "@/renderer/ipc/api";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { LogLevel } from "@/common/log";
 import { t } from "@/common/i18n";
@@ -170,6 +174,7 @@ defineProps({
   },
 });
 
+const isStore = isWindowsStore();
 let timer: number | null = null;
 const prevOSState = ref<OSState>(blankOSState());
 const states = ref<SessionStates>({
