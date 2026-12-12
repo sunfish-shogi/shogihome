@@ -21,7 +21,6 @@ import {
 export type EngineProcessOption = {
   timeout?: number;
   engineOptions?: USIEngineOption[];
-  enableEarlyPonder?: boolean;
   discardUSIInfo?: boolean;
 };
 
@@ -488,8 +487,8 @@ export class EngineProcess implements USIEngineProcess {
 
   goPonder(position: string, timeState: TimeState): void {
     // NOTE:
-    //   当初の設計では Ready の状態のみを想定しているが、 usi-csa-bridge で EarlyPonder を使用した場合に
-    //   bestMoveCallback からの呼び戻しに対して同期的に goPonder が呼ばれてしまう。
+    //   当初の設計では Ready の状態のみを想定しているが、 IPC を経由しない場合などに
+    //   bestMoveCallback からの呼び戻しに対して同期的に goPonder が呼ばれる可能性がある。
     //   そのため state が WaitingForBestMove の状態を受け入れるワークアラウンドを実装する。
     //   WaitingForBestMove の場合はまだ onBestMove が終わっていないことを意味するため、
     //   この関数では Ready の場合のみ sendReservedGoCommands を呼び出す。
@@ -499,8 +498,7 @@ export class EngineProcess implements USIEngineProcess {
     }
     this.reservedGoCommand = {
       position,
-      // 早期 Ponder が有効な場合は ponderhit で正確な残り時間を送信するので go ponder では省略する。
-      timeState: this.option.enableEarlyPonder ? undefined : timeState,
+      timeState,
       ponder: true,
     };
     if (this.state === State.Ready) {
@@ -523,17 +521,12 @@ export class EngineProcess implements USIEngineProcess {
     this.sendReservedGoCommands();
   }
 
-  ponderHit(timeState: TimeState): void {
+  ponderHit(): void {
     if (this.state !== State.Ponder) {
       this.logger.warn("sid=%d: ponderHit: unexpected state: %s", this.sessionID, this.state);
       return;
     }
-    // 早期 Ponder が有効な場合は ponderhit で残り時間を送信する。
-    if (this.option.enableEarlyPonder) {
-      this.send("ponderhit " + buildTimeOptions(timeState));
-    } else {
-      this.send("ponderhit");
-    }
+    this.send("ponderhit");
     this._state = State.WaitingForBestMove;
   }
 

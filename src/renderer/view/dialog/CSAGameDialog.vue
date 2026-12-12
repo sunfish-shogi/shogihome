@@ -43,12 +43,6 @@
             :label="t.engineCrashRecovery"
           />
         </div>
-        <div v-if="earlyPonderEnabled" class="form-group danger">
-          <div class="note">
-            {{ t.earlyPonderIsEnabled }}
-            {{ t.yaneuraOuNonStandardSpecForEarlyPonderWasRemovedIn2026 }}
-          </div>
-        </div>
       </div>
       <div class="form-group">
         <div>{{ t.server }}</div>
@@ -327,10 +321,6 @@ onMounted(async () => {
   } finally {
     busyState.release();
   }
-});
-
-const earlyPonderEnabled = computed(() => {
-  return !!engines.value.getEngine(playerURI.value)?.enableEarlyPonder;
 });
 
 const isFloodgate = computed(() => csaGameSettings.value.server.host === floodgateDomain);

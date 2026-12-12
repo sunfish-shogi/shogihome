@@ -480,7 +480,6 @@ export const zh_tw: Texts = {
   engineName: "引擎名稱",
   author: "作者",
   description: "說明",
-  earlyPonder: "預先Ponder",
   enginePath: "場所",
   openDirectory: "開啟資料夾",
   replaceEnginePath: "重新選擇引擎",
@@ -777,11 +776,6 @@ export const zh_tw: Texts = {
   mergeToCurrentPosition: "自目前局面合併",
   failedToMergeRecordWithDifferentInitialPosition: "無法合併初始盤面不同之棋譜。",
   failedToMergeRecordWithDifferentTurn: "無法合併手番不同之棋譜。",
-  earlyPonderFeatureSendsPonderhitCommandWithYaneuraOusNonStandardOptions:
-    "早期 Ponder 機能將會發送やねうら王自行定義之 ponderhit 指令。",
-  yaneuraOuNonStandardSpecForEarlyPonderWasRemovedIn2026:
-    "早期Ponderに必要なやねうら王の独自仕様は2026年に削除されました。サポートされないバージョンを使用すると予期しない動作をする可能性があります。", // TODO: Translate
-  earlyPonderIsEnabled: "早期Ponderが有効です。", // TODO: Translate
   someLogsDisabled: "部份 log 已被無效化。",
   logsRecommendedForCSAProtocol: "若使用CSA協定對局，建議輸出各項紀錄。",
   blankLinePingRecommendedToPreventTimeout: "為防止連線逾時，建議啟用空行Ping。",

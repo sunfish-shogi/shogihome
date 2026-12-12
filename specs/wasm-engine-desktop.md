@@ -38,7 +38,7 @@ src/renderer/view/dialog/EngineDownloadDialog.vue   ダウンロード画面
 
 `USIEngine.path` が `engine.json` を指すエンジンは、`EngineProcess` (`src/background/usi/engine.ts`)
 がプロセス型のエンジンの代わりに `WasmEngineProcess` で起動する。これ以降の USI の処理は
-プロセス型のエンジンと共通で、統計情報・prompt ウィンドウ・早期 ponder・headless の
+プロセス型のエンジンと共通で、統計情報・prompt ウィンドウ・headless の
 `addEngine` もそのまま使える。
 
 `WasmEngineProcess` は `utilityProcess.fork()` で `host.ts` を起動する。utility プロセスは

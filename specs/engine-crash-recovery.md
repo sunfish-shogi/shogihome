@@ -287,7 +287,7 @@ elapsed = performance.now() - pending.requestedAt
 - すべての値は `Math.floor` で整数ミリ秒にする。
 - 補正後の時間が 0 でも探索は発行する。時間切れの判定はゲーム管理クラス (ローカルの時計) と CSA サーバーに任せる。
 - エンジン側の通信遅延マージン (`NetworkDelay` など) はそのまま働くので、ShogiHome 側では追加のマージンを設けない。
-- 早期 Ponder (`enableEarlyPonder`) で `ponderhit` に付いてきた `TimeState` も同様に補正して `go` に使う。
+- `ponderhit` に渡された `TimeState` も同様に補正して `go` に使う。
 
 補正の関数は `TimeState` と手番と経過時間を受け取る純粋関数として `restartable.ts` に置き、単体でテストする。
 

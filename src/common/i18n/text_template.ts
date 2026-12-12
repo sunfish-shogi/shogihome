@@ -461,7 +461,6 @@ export type Texts = {
   engineName: string;
   author: string;
   description: string;
-  earlyPonder: string;
   enginePath: string;
   openDirectory: string;
   replaceEnginePath: string;
@@ -756,9 +755,6 @@ export type Texts = {
   mergeToCurrentPosition: string;
   failedToMergeRecordWithDifferentInitialPosition: string;
   failedToMergeRecordWithDifferentTurn: string;
-  earlyPonderFeatureSendsPonderhitCommandWithYaneuraOusNonStandardOptions: string;
-  yaneuraOuNonStandardSpecForEarlyPonderWasRemovedIn2026: string;
-  earlyPonderIsEnabled: string;
   someLogsDisabled: string;
   logsRecommendedForCSAProtocol: string;
   blankLinePingRecommendedToPreventTimeout: string;

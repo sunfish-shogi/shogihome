@@ -43,7 +43,6 @@ Electron 版の USI 実装 (`src/background/usi/`) には手を加えていな�
 
 - エンジンの統計情報の収集 (`src/background/stats/`)
 - prompt ウィンドウとの連携 (コマンド履歴の表示・手動送信)
-- 早期 ponder (`enableEarlyPonder`)。`ponderhit` は常に引数無しで送る
 - ファイルシステム上のエンジンの追加 (`showSelectUSIEngineDialog` は従来通りエラーを返す)
 
 ## go コマンドの予約

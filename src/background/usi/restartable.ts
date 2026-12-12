@@ -284,7 +284,7 @@ export class RestartableEngineProcess implements USIEngineProcess {
       inner.go(this.pending.position, timeState);
       return;
     }
-    inner.ponderHit(timeState);
+    inner.ponderHit();
   }
 
   stop(): void {

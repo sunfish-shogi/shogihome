@@ -471,7 +471,6 @@ export const en: Texts = {
   engineName: "Engine Name",
   author: "Author",
   description: "Description",
-  earlyPonder: "Early Pondering",
   enginePath: "Engine Path",
   openDirectory: "Open Directory",
   replaceEnginePath: "Replace Engine Path",
@@ -772,11 +771,6 @@ export const en: Texts = {
   failedToMergeRecordWithDifferentInitialPosition:
     "Failed to merge record with different initial position.",
   failedToMergeRecordWithDifferentTurn: "Failed to merge record with different turn.",
-  earlyPonderFeatureSendsPonderhitCommandWithYaneuraOusNonStandardOptions:
-    'Early ponder feature sends "ponderhit" command with YaneuraOu\'s non-standard options.',
-  yaneuraOuNonStandardSpecForEarlyPonderWasRemovedIn2026:
-    "YaneuraOu's non-standard specification required for early pondering was removed in 2026. Using an unsupported version may cause unexpected behavior.",
-  earlyPonderIsEnabled: "Early pondering is enabled.",
   someLogsDisabled: "Some log settings are disabled.",
   logsRecommendedForCSAProtocol: "Log settings are recommended for CSA protocol.",
   blankLinePingRecommendedToPreventTimeout:

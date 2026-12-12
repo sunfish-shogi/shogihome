@@ -127,7 +127,6 @@ export class USIPlayer implements Player {
       return;
     }
     // 連続して Ponder を開始しない。
-    // NOTE: 早期 Ponder 機能を有効にすると早期実行と通常実行の 2 回の呼び出しが来る。
     if (this.ponderMove) {
       return;
     }
