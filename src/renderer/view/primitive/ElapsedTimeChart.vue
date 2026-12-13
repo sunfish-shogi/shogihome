@@ -60,7 +60,6 @@ const emit = defineEmits<{
 
 const canvas = ref<HTMLCanvasElement>();
 let chart: Chart;
-// 高速な対局では 1 手ごとに棋譜と現在の手数が変わるため、描画をまとめて間引く。
 const lazy = new Lazy();
 let dataDirty = false;
 
