@@ -235,38 +235,6 @@ describe("background/usi/index", () => {
     });
   });
 
-  it("early-ponder", async () => {
-    const setupPromise = setupPlayer(
-      {
-        ...testUSIEngine,
-        enableEarlyPonder: true,
-      },
-      { timeoutSeconds: 10 },
-    );
-    const onReceive = getChildProcessHandler("receive");
-    const onClose = getChildProcessHandler("close");
-    expect(mockChildProcess.prototype.send).lastCalledWith("usi");
-    onReceive("usiok");
-    const sessionID = await setupPromise;
-    const readyPromise = ready(sessionID);
-    expect(mockChildProcess.prototype.send).lastCalledWith("isready");
-    onReceive("readyok");
-    await readyPromise;
-    const timeStates = {
-      black: { timeMs: 37082, byoyomi: 10, increment: 0 },
-      white: { timeMs: 28103, byoyomi: 0, increment: 5 },
-    };
-
-    goPonder(sessionID, "position startpos moves 7g7f 3c3d 2g2f 8c8d", timeStates);
-    expect(mockChildProcess.prototype.send).lastCalledWith("go ponder");
-    ponderHit(sessionID, timeStates);
-    expect(mockChildProcess.prototype.send).lastCalledWith(
-      "ponderhit btime 37082 wtime 23103 byoyomi 10000",
-    );
-
-    onClose();
-  });
-
   it("go infinite", async () => {
     const setupPromise = setupPlayer(testUSIEngine, { timeoutSeconds: 10 });
     const onReceive = getChildProcessHandler("receive");

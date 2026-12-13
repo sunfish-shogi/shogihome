@@ -471,7 +471,6 @@ export const ja: Texts = {
   engineName: "エンジン名",
   author: "作者",
   description: "説明",
-  earlyPonder: "早期Ponder",
   enginePath: "場所",
   openDirectory: "フォルダを開く",
   replaceEnginePath: "エンジン再選択",
@@ -773,11 +772,6 @@ export const ja: Texts = {
   failedToMergeRecordWithDifferentInitialPosition:
     "初期局面が異なるため棋譜をマージできませんでした。",
   failedToMergeRecordWithDifferentTurn: "手番が異なるため棋譜をマージできませんでした。",
-  earlyPonderFeatureSendsPonderhitCommandWithYaneuraOusNonStandardOptions:
-    "早期Ponder機能は、やねうら王の独自オプションでponderhitコマンドを送信します。",
-  yaneuraOuNonStandardSpecForEarlyPonderWasRemovedIn2026:
-    "早期Ponderに必要なやねうら王の独自仕様は2026年に削除されました。サポートされないバージョンを使用すると予期しない動作をする可能性があります。",
-  earlyPonderIsEnabled: "早期Ponderが有効です。",
   someLogsDisabled: "一部のログが無効になっています。",
   logsRecommendedForCSAProtocol: "CSAプロトコルを使用した対局では各種ログの出力を推奨します。",
   blankLinePingRecommendedToPreventTimeout:

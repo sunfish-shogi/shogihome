@@ -578,24 +578,6 @@ export class CSAGameManager {
       });
   }
 
-  private startEarlyPonder(move: Move): void {
-    if (!this.player) {
-      this.onError("CSAGameManager#startEarlyPonder: player is not initialized");
-      return;
-    }
-    const position = this.recordManager.record.position.clone();
-    const usi = this.recordManager.record.usi + " " + move.usi;
-    if (!position.doMove(move)) {
-      this.onError("CSAGameManager#startEarlyPonder: failed to make a move");
-      return;
-    }
-    this.player.startPonder(position, usi, this.buildTimeStates()).catch((e) => {
-      this.onError(
-        new Error(`CSAGameManager#startEarlyPonder: ${t.failedToSendPonderCommand}: ${e}`),
-      );
-    });
-  }
-
   private buildTimeStates(playerStates?: CSAPlayerStates): TimeStates {
     const black = this.gameSummary.players.black.time;
     const white = this.gameSummary.players.white.time;
@@ -635,11 +617,6 @@ export class CSAGameManager {
 
     // 指し手をサーバーに送信する。
     api.csaMove(this.sessionID, formatCSAMove(move), score, pv);
-
-    // やねうら王拡張モードではサーバーからの応答を待たずに非同期で Ponder を開始する。
-    if (this.settings.player.usi?.enableEarlyPonder) {
-      this.startEarlyPonder(move);
-    }
   }
 
   private onPlayerResign(): void {

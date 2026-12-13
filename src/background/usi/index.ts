@@ -329,7 +329,6 @@ export function setupPlayer(engine: USIEngine, options?: USIEngineLaunchOptions)
   const processOption: EngineProcessOption = {
     timeout: timeoutSeconds * 1e3,
     engineOptions: Object.values(engine.options),
-    enableEarlyPonder: engine.enableEarlyPonder,
     discardUSIInfo: options?.discardUSIInfo,
   };
   const process: USIEngineProcess = options?.restartOnCrash

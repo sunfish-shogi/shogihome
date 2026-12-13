@@ -221,16 +221,6 @@
                 </div>
               </div>
             </div>
-            <!-- 早期 ponder -->
-            <div v-if="option.name === 'USI_Ponder' && option.type === 'check'" class="additional">
-              <ToggleButton v-model:value="engine.enableEarlyPonder" :label="t.earlyPonder" />
-              <div v-show="engine.enableEarlyPonder" class="form-group danger">
-                <div class="note">
-                  {{ t.earlyPonderFeatureSendsPonderhitCommandWithYaneuraOusNonStandardOptions }}
-                  {{ t.yaneuraOuNonStandardSpecForEarlyPonderWasRemovedIn2026 }}
-                </div>
-              </div>
-            </div>
           </div>
         </div>
         <!-- 定跡 (GUI拡張) -->
@@ -527,7 +517,6 @@ const sendOptionButtonSignal = async (name: string) => {
 
 const reset = () => {
   engine.value.name = engine.value.defaultName;
-  engine.value.enableEarlyPonder = false;
   extraBook.value = emptyUSIEngineExtraBookConfig();
   options.value.forEach((option) => {
     if (option.type === "button") {
@@ -595,7 +584,6 @@ const pasteOptions = async () => {
     const base64 = await navigator.clipboard.readText();
     const data = await decompressUSIEngineOptionsClipboardData(base64);
     restoreEngineOptions(data.options);
-    engine.value.enableEarlyPonder = data.enableEarlyPonder;
     extraBook.value = {
       ...emptyUSIEngineExtraBookConfig(),
       ...data.extraBook,

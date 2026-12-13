@@ -81,9 +81,6 @@ usi:
     BookDir:
       type: string
       value: book
-  # Early Ponder を有効化するかどうか
-  # NOTICE: Early Ponder が正常に動作するためにはエンジンがやねうら王の拡張仕様をサポートしている必要があります。
-  enableEarlyPonder: false
 
 # CSA 対局サーバーの接続設定
 server:

@@ -199,7 +199,7 @@ export type USIEngine = {
   options: { [name: string]: USIEngineOption };
   labels?: USIEngineLabels; // deprecated: use tags instead
   tags?: string[];
-  enableEarlyPonder: boolean;
+  enableEarlyPonder: boolean; // deprecated: 機能は廃止済み。互換性のためにフィールドのみ残している。
   extraBook?: USIEngineExtraBookConfig;
 };
 
@@ -606,7 +606,7 @@ export type USIEngineForCLI = {
   name: string;
   path: string;
   options: { [name: string]: USIEngineOptionForCLI };
-  enableEarlyPonder: boolean;
+  enableEarlyPonder: boolean; // deprecated: 機能は廃止済み。互換性のためにフィールドのみ残している。
   extraBook?: USIEngineExtraBookConfig;
 };
 
@@ -682,7 +682,7 @@ export function importUSIEnginesForCLI(engine: USIEngineForCLI, uri?: string): U
 export type USIEngineOptionsClipboardData = {
   schema: "es://usi-engine-options-clipboard-data";
   options: { [name: string]: USIEngineOption };
-  enableEarlyPonder: boolean;
+  enableEarlyPonder: boolean; // deprecated: 機能は廃止済み。互換性のためにフィールドのみ残している。
   extraBook?: USIEngineExtraBookConfig;
 };
 
