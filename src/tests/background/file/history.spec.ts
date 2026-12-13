@@ -21,6 +21,15 @@ const historyPath = path.join(userDir, "record_file_history.json");
 const backupDir = path.join(userDir, "backup/kifu");
 
 describe("history", () => {
+  it("v2/elapsedMs", async () => {
+    await saveBackup("test-kif-data1", [0, 1234, 2000]);
+    await saveBackup("test-kif-data2");
+    const history = await getHistory();
+    expect((history.entries[0] as BackupEntryV2).elapsedMs).toEqual([0, 1234, 2000]);
+    expect(history.entries[1]).not.toHaveProperty("elapsedMs");
+    await clearHistory();
+  });
+
   it("v2", async () => {
     let history = await getHistory();
     expect(history.entries).toHaveLength(0);

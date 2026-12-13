@@ -1739,13 +1739,14 @@ class Store {
       });
   }
 
-  restoreFromBackupV2(kif: string): void {
+  restoreFromBackupV2(kif: string, elapsedMs?: number[]): void {
     if (this.appState !== AppState.RECORD_FILE_HISTORY_DIALOG || useBusyState().isBusy) {
       return;
     }
     const err = this.recordManager.importRecord(kif, {
       type: RecordFormatType.KIF,
       markAsSaved: true,
+      elapsedMs,
     });
     if (err) {
       useErrorStore().add(err);

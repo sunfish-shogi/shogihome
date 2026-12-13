@@ -824,11 +824,14 @@ ipcMain.handle(Background.LOAD_RECORD_FILE_HISTORY_CONTENTS, async (event): Prom
   );
 });
 
-ipcMain.handle(Background.SAVE_RECORD_FILE_BACKUP, async (event, kif: string): Promise<void> => {
-  validateIPCSender(event.senderFrame);
-  getAppLogger().debug("save record file backup");
-  await saveBackup(kif);
-});
+ipcMain.handle(
+  Background.SAVE_RECORD_FILE_BACKUP,
+  async (event, kif: string, elapsedMs?: number[]): Promise<void> => {
+    validateIPCSender(event.senderFrame);
+    getAppLogger().debug("save record file backup");
+    await saveBackup(kif, elapsedMs);
+  },
+);
 
 ipcMain.handle(Background.LOAD_RECORD_FILE_BACKUP, async (event, name: string): Promise<string> => {
   validateIPCSender(event.senderFrame);

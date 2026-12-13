@@ -22,6 +22,7 @@ import {
   SpecialMoveType,
   importJKFString,
   ImmutableNode,
+  Node,
 } from "tsshogi";
 import { CommentBehavior, SearchCommentFormat } from "@/common/settings/comment.js";
 import { t, localizeError } from "@/common/i18n/index.js";
@@ -55,6 +56,8 @@ export type ImportRecordOption = {
   type?: RecordFormatType;
   mode?: "standard" | "mergeIntoRoot" | "mergeIntoCurrent";
   markAsSaved?: boolean;
+  /** 自動バックアップから復元する場合に、ミリ秒単位の消費時間を Record#forEach の順に指定する。 */
+  elapsedMs?: number[];
 };
 
 function restoreCustomData(record: Record): void {
@@ -75,6 +78,32 @@ function containsMillisecondTime(record: ImmutableRecord): boolean {
     }
   });
   return found;
+}
+
+function collectElapsedMs(record: ImmutableRecord): number[] {
+  const elapsedMs: number[] = [];
+  record.forEach((node) => elapsedMs.push(node.elapsedMs));
+  return elapsedMs;
+}
+
+function restoreElapsedMs(record: Record, elapsedMs: number[]): boolean {
+  const nodes: Node[] = [];
+  record.forEach((node) => nodes.push(node));
+  if (nodes.length !== elapsedMs.length) {
+    return false;
+  }
+  // KIF には秒未満を切り捨てた値が入っているので、それと食い違う場合は別の棋譜のデータとみなす。
+  for (let i = 0; i < nodes.length; i++) {
+    if (Math.floor(elapsedMs[i] / 1000) * 1000 !== nodes[i].elapsedMs) {
+      return false;
+    }
+  }
+  nodes.forEach((node, i) => {
+    if (node.elapsedMs !== elapsedMs[i]) {
+      node.setElapsedMs(elapsedMs[i]);
+    }
+  });
+  return true;
 }
 
 function formatTimeLimitCSAV3(settings: TimeLimitSettings): string {
@@ -178,7 +207,8 @@ export class RecordManager {
     }
     const opts = this.onBackup();
     const kif = exportKIF(this.record, opts || {});
-    await api.saveRecordFileBackup(kif);
+    const elapsedMs = this._hasMillisecondTime ? collectElapsedMs(this.record) : undefined;
+    await api.saveRecordFileBackup(kif, elapsedMs);
   }
 
   private saveBackupOnBackground(): void {
@@ -282,6 +312,9 @@ export class RecordManager {
     const recordOrError = this.parseRecordData(data, option?.type);
     if (recordOrError instanceof Error) {
       return recordOrError;
+    }
+    if (option?.elapsedMs && !restoreElapsedMs(recordOrError, option.elapsedMs)) {
+      api.log(LogLevel.WARN, "RecordManager#importRecord: elapsedMs does not match the record");
     }
     switch (option?.mode || "standard") {
       case "standard":

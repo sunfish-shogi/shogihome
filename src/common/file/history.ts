@@ -27,6 +27,8 @@ export type BackupEntryV2 = {
   whitePlayerName?: string;
   ply?: number;
   kif: string;
+  /** 各ノードの消費時間 (ms) を Record#forEach の順に並べたもの。ミリ秒を含む棋譜の場合のみ保存する。 */
+  elapsedMs?: number[];
 };
 
 export type RecordFileHistory = {

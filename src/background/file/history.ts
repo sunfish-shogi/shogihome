@@ -127,11 +127,14 @@ export function clearHistory(): Promise<void> {
   });
 }
 
-export function saveBackup(kif: string): Promise<void> {
+export function saveBackup(kif: string, elapsedMs?: number[]): Promise<void> {
   const entry = {
     class: HistoryClass.BACKUP_V2,
     kif,
   } as BackupEntryV2;
+  if (elapsedMs) {
+    entry.elapsedMs = elapsedMs;
+  }
 
   const record = importKIF(kif);
   if (record instanceof Record) {

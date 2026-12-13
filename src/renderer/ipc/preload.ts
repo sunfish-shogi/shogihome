@@ -184,8 +184,8 @@ const api: Bridge = {
   async loadRecordFileHistoryContents(): Promise<string> {
     return await ipcRenderer.invoke(Background.LOAD_RECORD_FILE_HISTORY_CONTENTS);
   },
-  async saveRecordFileBackup(kif: string): Promise<void> {
-    await ipcRenderer.invoke(Background.SAVE_RECORD_FILE_BACKUP, kif);
+  async saveRecordFileBackup(kif: string, elapsedMs?: number[]): Promise<void> {
+    await ipcRenderer.invoke(Background.SAVE_RECORD_FILE_BACKUP, kif, elapsedMs);
   },
   async loadRecordFileBackup(name: string): Promise<string> {
     return await ipcRenderer.invoke(Background.LOAD_RECORD_FILE_BACKUP, name);

@@ -53,7 +53,7 @@ export interface Bridge {
   addRecordFileHistory(path: string): void;
   clearRecordFileHistory(): Promise<void>;
   loadRecordFileHistoryContents(): Promise<string>;
-  saveRecordFileBackup(kif: string): Promise<void>;
+  saveRecordFileBackup(kif: string, elapsedMs?: number[]): Promise<void>;
   loadRecordFileBackup(name: string): Promise<string>;
   loadRemoteTextFile(url: string): Promise<string>;
   convertRecordFiles(json: string): Promise<string>;

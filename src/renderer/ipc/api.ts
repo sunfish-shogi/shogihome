@@ -102,7 +102,7 @@ export interface API {
   addRecordFileHistory(path: string): void;
   clearRecordFileHistory(): Promise<void>;
   loadRecordFileHistoryContents(): Promise<{ [id: string]: string }>;
-  saveRecordFileBackup(kif: string): Promise<void>;
+  saveRecordFileBackup(kif: string, elapsedMs?: number[]): Promise<void>;
   loadRecordFileBackup(name: string): Promise<string>;
   loadRemoteTextFile(url: string): Promise<string>;
   convertRecordFiles(settings: BatchConversionSettings): Promise<BatchConversionResult>;

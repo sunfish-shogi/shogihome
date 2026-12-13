@@ -46,7 +46,10 @@
                 >
                   {{ t.restore }}
                 </button>
-                <button v-if="entry.class === HistoryClass.BACKUP_V2" @click="restoreV2(entry.kif)">
+                <button
+                  v-if="entry.class === HistoryClass.BACKUP_V2"
+                  @click="restoreV2(entry.kif, entry.elapsedMs)"
+                >
                   {{ t.restore }}
                 </button>
               </span>
@@ -215,8 +218,8 @@ const restoreV1 = (name: string) => {
   store.restoreFromBackupV1(name);
 };
 
-const restoreV2 = (kif: string) => {
-  store.restoreFromBackupV2(kif);
+const restoreV2 = (kif: string, elapsedMs?: number[]) => {
+  store.restoreFromBackupV2(kif, elapsedMs);
 };
 
 const clear = () => {
