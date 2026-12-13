@@ -12,6 +12,7 @@ import { Thema } from "@/common/settings/app";
 import { t } from "@/common/i18n";
 import { RectSize } from "@/common/assets/geometry";
 import { isMobileWebApp } from "@/renderer/ipc/api";
+import { Lazy } from "@/common/helpers/lazy";
 
 type ColorPalette = {
   main: string;
@@ -59,6 +60,9 @@ const emit = defineEmits<{
 
 const canvas = ref<HTMLCanvasElement>();
 let chart: Chart;
+// 高速な対局では 1 手ごとに棋譜と現在の手数が変わるため、描画をまとめて間引く。
+const lazy = new Lazy();
+let dataDirty = false;
 
 const style = computed(() =>
   props.size ? { width: `${props.size.width}px`, height: `${props.size.height}px` } : {},
@@ -100,6 +104,7 @@ const chartData = computed(() => {
 });
 
 const updateChart = () => {
+  dataDirty = false;
   const palette = getColorPalette(props.thema);
   const { labels, blackData, whiteData } = chartData.value;
   chart.data.labels = labels;
@@ -124,6 +129,21 @@ const updateChart = () => {
     chart.options.plugins.legend.display = !!props.showLegend;
   }
   chart.update();
+};
+
+const flushChart = () => {
+  if (dataDirty) {
+    updateChart();
+  } else {
+    chart.update();
+  }
+};
+
+const requestUpdate = (dataChanged: boolean) => {
+  if (dataChanged) {
+    dataDirty = true;
+  }
+  lazy.after(flushChart, 100);
 };
 
 const onChartClick = (event: ChartEvent, elements: ActiveElement[]) => {
@@ -247,16 +267,19 @@ onMounted(() => {
 
   watch(
     () => props.record.current.ply,
-    () => chart.update(),
+    () => requestUpdate(false),
   );
 
+  watch(chartData, () => requestUpdate(true));
+
   watch(
-    () => [chartData.value, props.thema, props.showLegend] as const,
+    () => [props.thema, props.showLegend] as const,
     () => updateChart(),
   );
 });
 
 onBeforeUnmount(() => {
+  lazy.clear();
   chart?.destroy();
 });
 </script>
