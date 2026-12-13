@@ -63,6 +63,20 @@ function restoreCustomData(record: Record): void {
   });
 }
 
+function isMillisecondTime(elapsedMs: number): boolean {
+  return elapsedMs % 1000 !== 0;
+}
+
+function containsMillisecondTime(record: ImmutableRecord): boolean {
+  let found = false;
+  record.forEach((node) => {
+    if (isMillisecondTime(node.elapsedMs)) {
+      found = true;
+    }
+  });
+  return found;
+}
+
 function formatTimeLimitCSAV3(settings: TimeLimitSettings): string {
   return settings.timeSeconds + "+" + settings.byoyomi + "+" + settings.increment;
 }
@@ -101,6 +115,7 @@ export class RecordManager {
   private _unsaved = false;
   private _sourceURL?: string;
   private _positionCounts = new Map<string, number>();
+  private _hasMillisecondTime = false;
   private changePositionHandler: ChangePositionHandler | null = null;
   private updateTreeHandler: UpdateTreeHandler | null = null;
   private updateCommentHandler: UpdateCommentHandler | null = null;
@@ -114,6 +129,7 @@ export class RecordManager {
     // 評価値などはコメントとして保存され、customData はそこから復元する。
     // 外から渡された棋譜 (Web 版が localStorage から読んだもの) にもこれが要る。
     restoreCustomData(this._record);
+    this._hasMillisecondTime = containsMillisecondTime(this._record);
   }
 
   get record(): ImmutableRecord {
@@ -134,6 +150,15 @@ export class RecordManager {
 
   get positionCounts(): ReadonlyMap<string, number> {
     return this._positionCounts;
+  }
+
+  /**
+   * 消費時間がミリ秒単位で記録されているかどうかを返します。
+   * 整数秒ではない消費時間を持つ手を含む棋譜を開いた場合や、対局でそのような消費時間が記録された場合に
+   * true になります。
+   */
+  get hasMillisecondTime(): boolean {
+    return this._hasMillisecondTime;
   }
 
   private updateRecordFilePath(recordFilePath: string | undefined, skipHistory?: boolean): void {
@@ -168,6 +193,7 @@ export class RecordManager {
     this._unsaved = false;
     this._recordFilePath = undefined;
     this._sourceURL = undefined;
+    this._hasMillisecondTime = false;
     this.onChangePosition();
     this.onUpdateTree();
   }
@@ -180,6 +206,7 @@ export class RecordManager {
     this.updateRecordFilePath(option?.path, option?.skipHistory);
     this._unsaved = !option?.markAsSaved;
     this._sourceURL = undefined;
+    this._hasMillisecondTime = containsMillisecondTime(this._record);
     restoreCustomData(this._record);
     this.onChangePosition();
     this.onUpdateTree();
@@ -327,6 +354,7 @@ export class RecordManager {
     this._record.clear(position);
     this._unsaved = true;
     this._recordFilePath = undefined;
+    this._hasMillisecondTime = false;
     this.onChangePosition();
   }
 
@@ -549,6 +577,9 @@ export class RecordManager {
     }
     if (params.elapsedMs !== undefined) {
       this._record.current.setElapsedMs(params.elapsedMs);
+      if (isMillisecondTime(params.elapsedMs)) {
+        this._hasMillisecondTime = true;
+      }
     }
     this._unsaved = true;
     return true;
@@ -580,6 +611,7 @@ export class RecordManager {
     }
     this._record.merge(record);
     this._unsaved = true;
+    this._hasMillisecondTime ||= containsMillisecondTime(record);
     restoreCustomData(this._record);
     this.onUpdateTree();
   }
@@ -590,6 +622,7 @@ export class RecordManager {
     }
     const { successCount, skipCount } = this._record.mergeIntoCurrentPosition(record);
     this._unsaved = true;
+    this._hasMillisecondTime ||= containsMillisecondTime(record);
     restoreCustomData(this._record);
     this.onUpdateTree();
     if (skipCount > 0) {

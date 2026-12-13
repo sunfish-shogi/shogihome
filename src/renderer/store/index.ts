@@ -348,6 +348,10 @@ class Store {
     return this.recordManager.positionCounts;
   }
 
+  get hasMillisecondTime(): boolean {
+    return this.recordManager.hasMillisecondTime;
+  }
+
   updateStandardRecordMetadata(update: { key: RecordMetadataKey; value: string }): void {
     this.recordManager.updateStandardMetadata(update);
   }

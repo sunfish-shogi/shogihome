@@ -17,6 +17,7 @@
         :shortcut-keys="getRecordShortcutKeys(appSettings.recordShortcutKeys)"
         :branch-list-mode="appSettings.branchListMode"
         :omit-total-elapsed-time="omitTotalElapsedTime"
+        :show-milliseconds="store.hasMillisecondTime"
         @go-begin="store.changePly(0)"
         @go-back="store.goBack()"
         @go-forward="store.goForward()"
