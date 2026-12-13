@@ -1,6 +1,7 @@
 import { CommentBehavior, SearchCommentFormat } from "@/common/settings/comment.js";
 import {
   Color,
+  importCSA,
   importKIF,
   InitialPositionSFEN,
   InitialPositionType,
@@ -480,5 +481,73 @@ describe("record/manager", () => {
     ] as [string, unknown][]) {
       expect(recordManager.positionCounts.get(sfen)).toBe(count);
     }
+  });
+  describe("hasMillisecondTime", () => {
+    const csaV3 = ["V3.0", "PI", "+", "+7776FU", "T1.234", "-3334FU", "T2", ""].join("\n");
+    const csaV3IntegerSeconds = ["V3.0", "PI", "+", "+7776FU", "T1", "-3334FU", "T2", ""].join(
+      "\n",
+    );
+    const csaV2 = ["V2.2", "PI", "+", "+7776FU", "T1", "-3334FU", "T2", ""].join("\n");
+
+    it("importRecord/csa-v3", () => {
+      const recordManager = new RecordManager();
+      expect(recordManager.hasMillisecondTime).toBeFalsy();
+      expect(recordManager.importRecord(csaV3)).toBeUndefined();
+      expect(recordManager.hasMillisecondTime).toBeTruthy();
+      recordManager.reset();
+      expect(recordManager.hasMillisecondTime).toBeFalsy();
+    });
+
+    it("importRecord/csa-v2", () => {
+      const recordManager = new RecordManager();
+      expect(recordManager.importRecord(csaV2)).toBeUndefined();
+      expect(recordManager.hasMillisecondTime).toBeFalsy();
+    });
+
+    it("importRecord/csa-v3-integer-seconds", () => {
+      // CSA V3 形式でも整数秒の消費時間しか含まない場合はミリ秒を表示しない。
+      const recordManager = new RecordManager();
+      expect(recordManager.importRecord(csaV3IntegerSeconds)).toBeUndefined();
+      expect(recordManager.hasMillisecondTime).toBeFalsy();
+    });
+
+    it("new/withRecord", () => {
+      const record = importCSA(csaV3) as Record;
+      expect(new RecordManager(record).hasMillisecondTime).toBeTruthy();
+      expect(new RecordManager(importCSA(csaV2) as Record).hasMillisecondTime).toBeFalsy();
+    });
+
+    it("importRecord/merge", () => {
+      const recordManager = new RecordManager();
+      expect(recordManager.importRecord(csaV3, { mode: "mergeIntoRoot" })).toBeUndefined();
+      expect(recordManager.hasMillisecondTime).toBeTruthy();
+    });
+
+    it("importRecordFromBuffer", () => {
+      const recordManager = new RecordManager();
+      const data = new TextEncoder().encode(csaV3);
+      expect(recordManager.importRecordFromBuffer(data, "test.csa")).toBeUndefined();
+      expect(recordManager.hasMillisecondTime).toBeTruthy();
+      expect(
+        recordManager.importRecordFromBuffer(new TextEncoder().encode(csaV2), "test.csa"),
+      ).toBeUndefined();
+      expect(recordManager.hasMillisecondTime).toBeFalsy();
+    });
+
+    it("appendMove", () => {
+      const recordManager = new RecordManager();
+      recordManager.appendMove({
+        move: recordManager.record.position.createMoveByUSI("7g7f")!,
+        elapsedMs: 3000,
+      });
+      expect(recordManager.hasMillisecondTime).toBeFalsy();
+      recordManager.appendMove({
+        move: recordManager.record.position.createMoveByUSI("3c3d")!,
+        elapsedMs: 1234,
+      });
+      expect(recordManager.hasMillisecondTime).toBeTruthy();
+      recordManager.resetByInitialPositionType(InitialPositionType.STANDARD);
+      expect(recordManager.hasMillisecondTime).toBeFalsy();
+    });
   });
 });

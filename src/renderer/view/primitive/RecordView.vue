@@ -29,7 +29,12 @@
             {{ move.ply !== 0 ? move.ply : "" }}
           </div>
           <div class="move-text">{{ move.displayText }}</div>
-          <div v-if="showElapsedTime" class="move-time">{{ moveTimeText(move) }}</div>
+          <div v-if="showElapsedTime" class="move-time">
+            <template v-for="(time, index) in moveTimes(move)" :key="index"
+              ><span v-if="index !== 0" class="separator">/</span>{{ time.main
+              }}<span v-if="showMilliseconds" class="milliseconds">.{{ time.ms }}</span></template
+            >
+          </div>
           <div v-if="showComment" class="move-comment">
             <button
               v-if="operational && (positionCounts.get(move.sfen) || 0) >= 2"
@@ -147,7 +152,7 @@
 </template>
 
 <script setup lang="ts">
-import { ImmutableRecord, ImmutableNode, millisecondsToMSS } from "tsshogi";
+import { ImmutableRecord, ImmutableNode, millisecondsToMSS, millisecondsToHHMMSS } from "tsshogi";
 import { computed, ref, PropType, onUpdated, onMounted, onBeforeUnmount, watch } from "vue";
 import Icon from "@/renderer/view/primitive/Icon.vue";
 import { IconType } from "@/renderer/assets/icons";
@@ -217,6 +222,11 @@ const props = defineProps({
     default: BranchListMode.SIBLING,
   },
   omitTotalElapsedTime: {
+    type: Boolean,
+    required: false,
+    default: false,
+  },
+  showMilliseconds: {
     type: Boolean,
     required: false,
     default: false,
@@ -331,11 +341,29 @@ const swapWithNextBranch = () => {
   }
 };
 
-const moveTimeText = (move: ImmutableNode) => {
+type MoveTime = {
+  main: string; // 秒以上の部分
+  ms: string; // ミリ秒部分 (3 桁固定)
+};
+
+const toMoveTime = (ms: number, format: (ms: number) => string): MoveTime => {
+  // CSA V3 の小数秒から変換した値は誤差を含むことがあるので、ミリ秒単位に丸める。
+  const rounded = Math.round(ms);
+  return {
+    main: format(rounded),
+    ms: String(rounded % 1000).padStart(3, "0"),
+  };
+};
+
+const moveTimes = (move: ImmutableNode): MoveTime[] => {
   if (!move.ply) {
-    return "";
+    return [];
   }
-  return props.omitTotalElapsedTime ? millisecondsToMSS(move.elapsedMs) : move.timeText;
+  const elapsed = toMoveTime(move.elapsedMs, millisecondsToMSS);
+  if (props.omitTotalElapsedTime) {
+    return [elapsed];
+  }
+  return [elapsed, toMoveTime(move.totalElapsedMs, millisecondsToHHMMSS)];
 };
 
 const showDuplicatePositions = (sfen: string) => {
@@ -579,9 +607,19 @@ onUpdated(() => {
   padding-right: 5px;
   text-align: left;
   vertical-align: baseline;
-  white-space: nowrap;
+  /* 固定幅フォントで桁を揃える。分の十の位はスペースでパディングされるので、空白も保持する。 */
+  font-family: monospace;
+  white-space: pre;
   overflow: hidden;
   text-overflow: clip;
+}
+/* 固定幅フォントの空白は幅が広すぎるので、区切り文字はプロポーショナルフォントにして margin で間隔を調整する。 */
+.move-time .separator {
+  font-family: var(--gothic-font-family);
+  margin: 0 0.25em;
+}
+.move-time .milliseconds {
+  font-size: 0.7em;
 }
 .move-comment {
   height: 100%;
