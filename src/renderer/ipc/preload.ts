@@ -10,6 +10,7 @@ import { PromptTarget } from "@/common/advanced/prompt";
 import { CommandType } from "@/common/advanced/command";
 import { BookFormat } from "@/common/book";
 import { CustomImageType } from "@/common/settings/image";
+import { RecordPatch } from "@/common/file/history.js";
 
 const api: Bridge = {
   // Core
@@ -184,8 +185,8 @@ const api: Bridge = {
   async loadRecordFileHistoryContents(): Promise<string> {
     return await ipcRenderer.invoke(Background.LOAD_RECORD_FILE_HISTORY_CONTENTS);
   },
-  async saveRecordFileBackup(kif: string): Promise<void> {
-    await ipcRenderer.invoke(Background.SAVE_RECORD_FILE_BACKUP, kif);
+  async saveRecordFileBackup(kif: string, patch?: RecordPatch): Promise<void> {
+    await ipcRenderer.invoke(Background.SAVE_RECORD_FILE_BACKUP, kif, patch);
   },
   async loadRecordFileBackup(name: string): Promise<string> {
     return await ipcRenderer.invoke(Background.LOAD_RECORD_FILE_BACKUP, name);

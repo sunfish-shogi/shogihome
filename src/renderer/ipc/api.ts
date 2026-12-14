@@ -19,7 +19,7 @@ import { Rect } from "@/common/assets/geometry.js";
 import { MateSearchSettings } from "@/common/settings/mate.js";
 import { BatchConversionSettings } from "@/common/settings/conversion.js";
 import { BatchConversionResult } from "@/common/file/conversion.js";
-import { RecordFileHistory } from "@/common/file/history.js";
+import { RecordFileHistory, RecordPatch } from "@/common/file/history.js";
 import { ListRecordFilesRequest, RecordFileFormat } from "@/common/file/record.js";
 import { BatchAnalysisSettings } from "@/common/settings/batch_analysis.js";
 import { VersionStatus } from "@/common/version.js";
@@ -102,7 +102,7 @@ export interface API {
   addRecordFileHistory(path: string): void;
   clearRecordFileHistory(): Promise<void>;
   loadRecordFileHistoryContents(): Promise<{ [id: string]: string }>;
-  saveRecordFileBackup(kif: string): Promise<void>;
+  saveRecordFileBackup(kif: string, patch?: RecordPatch): Promise<void>;
   loadRecordFileBackup(name: string): Promise<string>;
   loadRemoteTextFile(url: string): Promise<string>;
   convertRecordFiles(settings: BatchConversionSettings): Promise<BatchConversionResult>;

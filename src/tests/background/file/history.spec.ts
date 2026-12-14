@@ -21,6 +21,16 @@ const historyPath = path.join(userDir, "record_file_history.json");
 const backupDir = path.join(userDir, "backup/kifu");
 
 describe("history", () => {
+  it("v2/patch", async () => {
+    const patch = { nodeCount: 3, nodes: [{ index: 1, elapsedMs: 1234 }] };
+    await saveBackup("test-kif-data1", patch);
+    await saveBackup("test-kif-data2");
+    const history = await getHistory();
+    expect((history.entries[0] as BackupEntryV2).patch).toEqual(patch);
+    expect(history.entries[1]).not.toHaveProperty("patch");
+    await clearHistory();
+  });
+
   it("v2", async () => {
     let history = await getHistory();
     expect(history.entries).toHaveLength(0);

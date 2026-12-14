@@ -18,6 +18,8 @@ import {
 import { SCORE_MATE_INFINITE } from "@/common/game/usi.js";
 import { SearchInfoSenderType } from "@/common/record/types.js";
 import { RecordManager } from "@/renderer/record/manager.js";
+import api from "@/renderer/ipc/api.js";
+import { LogLevel } from "@/common/log.js";
 
 describe("record/manager", () => {
   it("new", () => {
@@ -548,6 +550,138 @@ describe("record/manager", () => {
       expect(recordManager.hasMillisecondTime).toBeTruthy();
       recordManager.resetByInitialPositionType(InitialPositionType.STANDARD);
       expect(recordManager.hasMillisecondTime).toBeFalsy();
+    });
+  });
+
+  describe("backup", () => {
+    const csaV3 = ["V3.0", "PI", "+", "+7776FU", "T1.234", "-3334FU", "T2", ""].join("\n");
+    const csaV3IntegerSeconds = ["V3.0", "PI", "+", "+7776FU", "T1", "-3334FU", "T2", ""].join(
+      "\n",
+    );
+    const kifWithBranch = `手合割：平手
+手数----指手---------消費時間--
+   1 ７六歩(77)   ( 0:01/00:00:01)
+   2 ３四歩(33)   ( 0:02/00:00:02)+
+   3 ２六歩(27)   ( 0:03/00:00:04)
+
+変化：2手
+   2 ８四歩(83)   ( 0:05/00:00:05)
+   3 ６八銀(79)   ( 0:06/00:00:07)
+`;
+    const dump = (recordManager: RecordManager) => {
+      const nodes: [number, string, number, number][] = [];
+      recordManager.record.forEach((node) => {
+        const move = node.move instanceof Move ? node.move.usi : node.move.type;
+        nodes.push([node.ply, move, node.elapsedMs, node.totalElapsedMs]);
+      });
+      return nodes;
+    };
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("saveBackup/withMilliseconds", async () => {
+      const saveRecordFileBackup = vi.spyOn(api, "saveRecordFileBackup").mockResolvedValue();
+      const recordManager = new RecordManager();
+      expect(recordManager.importRecord(csaV3)).toBeUndefined();
+      await recordManager.saveBackup();
+      expect(saveRecordFileBackup).toBeCalledTimes(1);
+      const [kif, patch] = saveRecordFileBackup.mock.calls[0];
+      expect(kif).toContain("( 0:01/00:00:01)");
+      expect(patch).toEqual({ nodeCount: 3, nodes: [{ index: 1, elapsedMs: 1234 }] });
+    });
+
+    it("saveBackup/withoutMilliseconds", async () => {
+      const saveRecordFileBackup = vi.spyOn(api, "saveRecordFileBackup").mockResolvedValue();
+      const recordManager = new RecordManager();
+      expect(recordManager.importRecord(csaV3IntegerSeconds)).toBeUndefined();
+      await recordManager.saveBackup();
+      expect(saveRecordFileBackup).toBeCalledTimes(1);
+      expect(saveRecordFileBackup.mock.calls[0][1]).toBeUndefined();
+    });
+
+    it("saveBackup/roundTrip", async () => {
+      const saveRecordFileBackup = vi.spyOn(api, "saveRecordFileBackup").mockResolvedValue();
+      const source = new RecordManager();
+      const append = (usi: string, elapsedMs: number) => {
+        const move = source.record.position.createMoveByUSI(usi)!;
+        expect(source.appendMove({ move, elapsedMs })).toBeTruthy();
+      };
+      append("7g7f", 1234);
+      append("3c3d", 2000);
+      append("2g2f", 3456);
+      expect(
+        source.appendMove({ move: specialMove(SpecialMoveType.RESIGN), elapsedMs: 4567 }),
+      ).toBeTruthy();
+      source.changePly(1);
+      append("8c8d", 5678);
+      append("6i7h", 789);
+      await source.saveBackup();
+      expect(saveRecordFileBackup).toBeCalledTimes(1);
+      const [kif, patch] = saveRecordFileBackup.mock.calls[0];
+      expect(patch?.nodes.map((node) => node.index)).toEqual([1, 3, 4, 5, 6]);
+
+      const restored = new RecordManager();
+      expect(
+        restored.importRecord(kif, { type: RecordFormatType.KIF, markAsSaved: true, patch }),
+      ).toBeUndefined();
+      expect(restored.hasMillisecondTime).toBeTruthy();
+      expect(dump(restored)).toEqual(dump(source));
+      expect(dump(restored)).toHaveLength(7);
+    });
+
+    it("importRecord/patch", () => {
+      const recordManager = new RecordManager();
+      const err = recordManager.importRecord(kifWithBranch, {
+        type: RecordFormatType.KIF,
+        patch: {
+          nodeCount: 6,
+          nodes: [
+            { index: 1, elapsedMs: 1100 },
+            { index: 4, elapsedMs: 5500 },
+          ],
+        },
+      });
+      expect(err).toBeUndefined();
+      expect(recordManager.hasMillisecondTime).toBeTruthy();
+      expect(dump(recordManager).map(([, , ms, total]) => [ms, total])).toEqual([
+        [0, 0],
+        [1100, 1100],
+        [2000, 2000],
+        [3000, 4100],
+        [5500, 5500],
+        [6000, 7100],
+      ]);
+    });
+
+    it("importRecord/patch/mismatch", () => {
+      const log = vi.spyOn(api, "log").mockReturnValue();
+      const patches = [
+        { nodeCount: 5, nodes: [{ index: 1, elapsedMs: 1100 }] },
+        { nodeCount: 6, nodes: [{ index: 6, elapsedMs: 1100 }] },
+        {
+          nodeCount: 6,
+          nodes: [
+            { index: 1, elapsedMs: 1100 },
+            { index: 2, elapsedMs: 3300 },
+          ],
+        },
+      ];
+      for (const patch of patches) {
+        const recordManager = new RecordManager();
+        const err = recordManager.importRecord(kifWithBranch, {
+          type: RecordFormatType.KIF,
+          patch,
+        });
+        expect(err).toBeUndefined();
+        expect(recordManager.hasMillisecondTime).toBeFalsy();
+        expect(dump(recordManager).map(([, , ms]) => ms)).toEqual([
+          0, 1000, 2000, 3000, 5000, 6000,
+        ]);
+      }
+      expect(log).toBeCalledTimes(patches.length);
+      expect(log.mock.calls[0][0]).toBe(LogLevel.WARN);
     });
   });
 });

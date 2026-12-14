@@ -46,7 +46,10 @@
                 >
                   {{ t.restore }}
                 </button>
-                <button v-if="entry.class === HistoryClass.BACKUP_V2" @click="restoreV2(entry.kif)">
+                <button
+                  v-if="entry.class === HistoryClass.BACKUP_V2"
+                  @click="restoreV2(entry.kif, entry.patch)"
+                >
                   {{ t.restore }}
                 </button>
               </span>
@@ -88,7 +91,7 @@
 import dayjs from "dayjs";
 import { useStore } from "@/renderer/store";
 import { computed, onMounted, ref, watch } from "vue";
-import { HistoryClass, RecordFileHistoryEntry } from "@/common/file/history";
+import { HistoryClass, RecordFileHistoryEntry, RecordPatch } from "@/common/file/history";
 import api from "@/renderer/ipc/api";
 import { getDateTimeString } from "@/common/helpers/datetime";
 import { t } from "@/common/i18n";
@@ -215,8 +218,8 @@ const restoreV1 = (name: string) => {
   store.restoreFromBackupV1(name);
 };
 
-const restoreV2 = (kif: string) => {
-  store.restoreFromBackupV2(kif);
+const restoreV2 = (kif: string, patch?: RecordPatch) => {
+  store.restoreFromBackupV2(kif, patch);
 };
 
 const clear = () => {

@@ -27,6 +27,19 @@ export type BackupEntryV2 = {
   whitePlayerName?: string;
   ply?: number;
   kif: string;
+  patch?: RecordPatch;
+};
+
+/** KIF 形式で表現できない情報を補うためのデータ */
+export type RecordPatch = {
+  nodeCount: number;
+  nodes: RecordPatchNode[];
+};
+
+export type RecordPatchNode = {
+  /** Record#forEach の巡回順でのインデクス */
+  index: number;
+  elapsedMs?: number;
 };
 
 export type RecordFileHistory = {
