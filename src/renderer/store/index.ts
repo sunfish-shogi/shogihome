@@ -83,6 +83,7 @@ import {
 } from "./nextmove.js";
 import { NextMoveGenerationSettings } from "@/common/settings/nextmove.js";
 import { NextMoveCollection } from "@/common/nextmove/collection.js";
+import { RecordPatch } from "@/common/file/history.js";
 
 type CandidateMove = {
   move: Move;
@@ -1739,13 +1740,14 @@ class Store {
       });
   }
 
-  restoreFromBackupV2(kif: string): void {
+  restoreFromBackupV2(kif: string, patch?: RecordPatch): void {
     if (this.appState !== AppState.RECORD_FILE_HISTORY_DIALOG || useBusyState().isBusy) {
       return;
     }
     const err = this.recordManager.importRecord(kif, {
       type: RecordFormatType.KIF,
       markAsSaved: true,
+      patch,
     });
     if (err) {
       useErrorStore().add(err);

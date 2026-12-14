@@ -6,6 +6,7 @@ import {
   HistoryClass,
   RecordFileHistory,
   RecordFileHistoryEntry,
+  RecordPatch,
   getEmptyHistory,
 } from "@/common/file/history.js";
 import { getAppLogger } from "@/background/log.js";
@@ -127,11 +128,14 @@ export function clearHistory(): Promise<void> {
   });
 }
 
-export function saveBackup(kif: string): Promise<void> {
+export function saveBackup(kif: string, patch?: RecordPatch): Promise<void> {
   const entry = {
     class: HistoryClass.BACKUP_V2,
     kif,
   } as BackupEntryV2;
+  if (patch) {
+    entry.patch = patch;
+  }
 
   const record = importKIF(kif);
   if (record instanceof Record) {

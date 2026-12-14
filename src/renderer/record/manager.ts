@@ -33,6 +33,8 @@ import {
   importRecordFromBuffer,
 } from "@/common/file/record.js";
 import api from "@/renderer/ipc/api.js";
+import { RecordPatch } from "@/common/file/history.js";
+import { applyRecordPatch, createRecordPatch } from "@/renderer/record/patch.js";
 import { LogLevel } from "@/common/log.js";
 import { secondsToMMSS } from "@/common/helpers/time.js";
 import { RecordCustomData, SearchInfo, SearchInfoSenderType } from "@/common/record/types.js";
@@ -55,6 +57,8 @@ export type ImportRecordOption = {
   type?: RecordFormatType;
   mode?: "standard" | "mergeIntoRoot" | "mergeIntoCurrent";
   markAsSaved?: boolean;
+  /** 自動バックアップから復元する場合に、KIF 形式で失われた情報を補う。 */
+  patch?: RecordPatch;
 };
 
 function restoreCustomData(record: Record): void {
@@ -178,7 +182,7 @@ export class RecordManager {
     }
     const opts = this.onBackup();
     const kif = exportKIF(this.record, opts || {});
-    await api.saveRecordFileBackup(kif);
+    await api.saveRecordFileBackup(kif, createRecordPatch(this.record, kif));
   }
 
   private saveBackupOnBackground(): void {
@@ -282,6 +286,9 @@ export class RecordManager {
     const recordOrError = this.parseRecordData(data, option?.type);
     if (recordOrError instanceof Error) {
       return recordOrError;
+    }
+    if (option?.patch && !applyRecordPatch(recordOrError, option.patch)) {
+      api.log(LogLevel.WARN, "RecordManager#importRecord: patch does not match the record");
     }
     switch (option?.mode || "standard") {
       case "standard":
