@@ -593,6 +593,43 @@ describe("record/manager", () => {
       expect(saveRecordFileBackup.mock.calls[0][1]).toBeUndefined();
     });
 
+    it("saveBackup/roundTrip", async () => {
+      const saveRecordFileBackup = vi.spyOn(api, "saveRecordFileBackup").mockResolvedValue();
+      const source = new RecordManager();
+      const append = (usi: string, elapsedMs: number) => {
+        const move = source.record.position.createMoveByUSI(usi)!;
+        expect(source.appendMove({ move, elapsedMs })).toBeTruthy();
+      };
+      append("7g7f", 1234);
+      append("3c3d", 2000);
+      append("2g2f", 3456);
+      expect(
+        source.appendMove({ move: specialMove(SpecialMoveType.RESIGN), elapsedMs: 4567 }),
+      ).toBeTruthy();
+      source.changePly(1);
+      append("8c8d", 5678);
+      append("6i7h", 789);
+      await source.saveBackup();
+      expect(saveRecordFileBackup).toBeCalledTimes(1);
+      const [kif, elapsedMs] = saveRecordFileBackup.mock.calls[0];
+
+      const restored = new RecordManager();
+      expect(
+        restored.importRecord(kif, { type: RecordFormatType.KIF, markAsSaved: true, elapsedMs }),
+      ).toBeUndefined();
+      expect(restored.hasMillisecondTime).toBeTruthy();
+      const dump = (recordManager: RecordManager) => {
+        const nodes: [number, string, number, number][] = [];
+        recordManager.record.forEach((node) => {
+          const move = node.move instanceof Move ? node.move.usi : node.move.type;
+          nodes.push([node.ply, move, node.elapsedMs, node.totalElapsedMs]);
+        });
+        return nodes;
+      };
+      expect(dump(restored)).toEqual(dump(source));
+      expect(dump(restored)).toHaveLength(7);
+    });
+
     it("importRecord/elapsedMs", () => {
       const recordManager = new RecordManager();
       const err = recordManager.importRecord(kifWithBranch, {
