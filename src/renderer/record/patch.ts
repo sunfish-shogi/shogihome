@@ -33,7 +33,10 @@ export function createRecordPatch(record: ImmutableRecord, kif: string): RecordP
   return { nodeCount: nodes.length, nodes: patchNodes };
 }
 
-function isApplicable(node: ImmutableNode, patch: RecordPatchNode): boolean {
+function isApplicable(node: ImmutableNode | undefined, patch: RecordPatchNode): boolean {
+  if (!node) {
+    return false;
+  }
   if (patch.elapsedMs === undefined) {
     return true;
   }
@@ -43,18 +46,34 @@ function isApplicable(node: ImmutableNode, patch: RecordPatchNode): boolean {
   );
 }
 
+// 補正データはファイルから読み込んだものなので、型どおりの形をしているとは限らない。
+function isValidPatchNode(patchNode: unknown, nodeCount: number): patchNode is RecordPatchNode {
+  if (typeof patchNode !== "object" || patchNode === null) {
+    return false;
+  }
+  const index = (patchNode as RecordPatchNode).index;
+  return Number.isInteger(index) && index >= 0 && index < nodeCount;
+}
+
 /**
  * KIF 形式から読み込んだ棋譜に補正データを適用します。
- * 棋譜と補正データが食い違う場合は何も変更せずに false を返します。
+ * 補正データが壊れている場合や棋譜と食い違う場合は、何も変更せずに false を返します。
  */
 export function applyRecordPatch(record: Record, patch: RecordPatch): boolean {
   const nodes = listNodes<Node>(record);
-  if (nodes.length !== patch.nodeCount) {
+  if (
+    typeof patch !== "object" ||
+    patch === null ||
+    patch.nodeCount !== nodes.length ||
+    !Array.isArray(patch.nodes)
+  ) {
     return false;
   }
   for (const patchNode of patch.nodes) {
-    const node = nodes[patchNode.index];
-    if (!node || !isApplicable(node, patchNode)) {
+    if (
+      !isValidPatchNode(patchNode, nodes.length) ||
+      !isApplicable(nodes[patchNode.index], patchNode)
+    ) {
       return false;
     }
   }

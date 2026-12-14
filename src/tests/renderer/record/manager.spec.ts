@@ -20,6 +20,7 @@ import { SearchInfoSenderType } from "@/common/record/types.js";
 import { RecordManager } from "@/renderer/record/manager.js";
 import api from "@/renderer/ipc/api.js";
 import { LogLevel } from "@/common/log.js";
+import { RecordPatch } from "@/common/file/history.js";
 
 describe("record/manager", () => {
   it("new", () => {
@@ -682,6 +683,33 @@ describe("record/manager", () => {
       }
       expect(log).toBeCalledTimes(patches.length);
       expect(log.mock.calls[0][0]).toBe(LogLevel.WARN);
+    });
+
+    it("importRecord/patch/malformed", () => {
+      const log = vi.spyOn(api, "log").mockReturnValue();
+      const patches = [
+        "broken",
+        { nodeCount: 6 },
+        { nodeCount: 6, nodes: null },
+        { nodeCount: 6, nodes: [{ index: 1, elapsedMs: 1100 }, null] },
+        { nodeCount: 6, nodes: [{ index: "1", elapsedMs: 1100 }] },
+        { nodeCount: 6, nodes: [{ index: -1, elapsedMs: 1100 }] },
+        { nodeCount: 6, nodes: [{ index: 1.5, elapsedMs: 1100 }] },
+        { nodeCount: 6, nodes: [{ index: 1, elapsedMs: "1100" }] },
+      ];
+      for (const patch of patches) {
+        const recordManager = new RecordManager();
+        const err = recordManager.importRecord(kifWithBranch, {
+          type: RecordFormatType.KIF,
+          patch: patch as unknown as RecordPatch,
+        });
+        expect(err).toBeUndefined();
+        expect(recordManager.hasMillisecondTime).toBeFalsy();
+        expect(dump(recordManager).map(([, , ms]) => ms)).toEqual([
+          0, 1000, 2000, 3000, 5000, 6000,
+        ]);
+      }
+      expect(log).toBeCalledTimes(patches.length);
     });
   });
 });
