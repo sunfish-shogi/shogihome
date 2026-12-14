@@ -1,3 +1,5 @@
+import { SpecialMoveType } from "tsshogi";
+
 export enum HistoryClass {
   USER = "user",
   BACKUP = "backup", // until v1.20.x
@@ -40,6 +42,7 @@ export type RecordPatchNode = {
   /** Record#forEach の巡回順でのインデクス */
   index: number;
   elapsedMs?: number;
+  specialMoveType?: SpecialMoveType;
 };
 
 export type RecordFileHistory = {
