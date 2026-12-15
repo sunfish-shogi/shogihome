@@ -77,4 +77,5 @@ export enum MenuEvent {
   EXPORT_BOOK_AS_APERY = "exportBookAsApery",
   EXPORT_BOOK_AS_SBK = "exportBookAsSbk",
   SHOW_BOOK_PROPERTIES = "showBookProperties",
+  LICENSE_DIALOG = "licenseDialog",
 }

@@ -5,6 +5,7 @@ import vue from "@vitejs/plugin-vue";
 import { htmlTemplate } from "./plugins/html_template.ts";
 import { builtinEngines } from "./plugins/builtin_engines.ts";
 import { buildProfile } from "./plugins/build_profile.ts";
+import { shogihomeThirdPartyLicenses } from "./plugins/third_party_licenses.ts";
 
 const appVersion = process.env.npm_package_version || "0.0.0";
 const buildEnv = process.env.CI === "true" ? "ci" : "local";
@@ -12,6 +13,10 @@ const buildNumber =
   process.env.BUILD_NUMBER ||
   `${Date.now()}.${String(Math.floor(Math.random() * 1000)).padStart(3, "0")}`;
 const buildVersion = process.env.BUILD_VERSION || `${buildEnv}-${buildNumber}`;
+
+// アプリ内のライセンス表示が読むサードパーティのライセンス一覧 (specs/third-party-licenses.md)。
+// Electron 版のレンダラーと Web 版で同じものを出力する。
+const licenses = shogihomeThirdPartyLicenses();
 
 export default defineConfig({
   resolve: {
@@ -35,7 +40,12 @@ export default defineConfig({
       APP_VERSION: appVersion,
       BUILD_VERSION: buildVersion,
     }),
+    licenses.plugin(),
   ],
+  worker: {
+    // Worker は別のバンドルになるため、そこに入ったパッケージも一覧に含める。
+    plugins: () => [licenses.workerPlugin()],
+  },
   base: "./",
   build: {
     rollupOptions: {

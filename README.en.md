@@ -156,6 +156,5 @@ These assets are provided under [Apache License 2.0](https://www.apache.org/lice
 
 ### Dependencies
 
-See [THIRD PARTY LICENSES](https://sunfish-shogi.github.io/shogihome/third-party-licenses.html) for libraries used from renderer process.
-
-electron-builder bundles license files of Electron and Chromium into artifacts.
+The licenses of the third-party libraries are generated at build time and bundled with the app.
+They can be viewed from the license screen in the app (see [specs/third-party-licenses.md](specs/third-party-licenses.md)).

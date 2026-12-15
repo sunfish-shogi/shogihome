@@ -15,7 +15,6 @@ declare module "virtual:shogihome/build-profile" {
     };
     license: {
       distribution?: { text: string; url: string; sourceURL?: string };
-      thirdPartyURL?: string;
     };
   };
 }

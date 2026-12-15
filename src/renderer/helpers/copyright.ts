@@ -1,23 +1,22 @@
 import { t } from "@/common/i18n/index.js";
-import { licenseURL, thirdPartyLicenseURL } from "@/common/links/github.js";
-import { materialIconsGuideURL } from "@/common/links/google.js";
-import { Attachment } from "@/common/message.js";
+import { licenseURL } from "@/common/links/github.js";
+import { Link } from "@/common/message.js";
 import { isNative } from "@/renderer/ipc/api.js";
 import { loadBuiltinEngineLicenses } from "@/renderer/wasm-engine/catalog.js";
-import { useMessageStore } from "@/renderer/store/message.js";
+import { useStore } from "@/renderer/store/index.js";
 import { buildProfile } from "virtual:shogihome/build-profile";
 
 // 配布物 (結合物) 自身のライセンス。
 //
-// 本家の配布物は MIT で、上の t.shogiHome のリンクがそれにあたる。特別版では
+// 本家の配布物は MIT で、t.shogiHome のリンクがそれにあたる。特別版では
 // 組み込んだエンジンのライセンス次第で結合物全体の条件が変わるため
 // (GPL のエンジンを組み込めば結合物も GPL になる)、ビルドプロファイルで足せるようにしてある。
-function distributionAttachments(): Attachment[] {
+function distributionLinks(): Link[] {
   const distribution = buildProfile.license.distribution;
   if (!distribution) {
     return [];
   }
-  const attachments: Attachment[] = [
+  const links: Link[] = [
     {
       type: "link",
       text: distribution.text,
@@ -25,13 +24,13 @@ function distributionAttachments(): Attachment[] {
     },
   ];
   if (distribution.sourceURL) {
-    attachments.push({
+    links.push({
       type: "link",
       text: `${distribution.text} Source Code`,
       url: distribution.sourceURL,
     });
   }
-  return attachments;
+  return links;
 }
 
 // 組み込み WebAssembly エンジンのライセンス。
@@ -40,50 +39,72 @@ function distributionAttachments(): Attachment[] {
 // files に engines/ を含めない)、ライセンスの内容はエンジンのマニフェストが持つ。
 // そのためここでの取得は非同期になる。読み込めなかったエンジンは catalog.ts 側で
 // 除外されるため、ライセンス表示そのものは妨げない。
-async function builtinEngineAttachments(): Promise<Attachment[]> {
+async function builtinEngineLinks(): Promise<Link[]> {
   if (isNative()) {
     return [];
   }
-  const attachments: Attachment[] = [];
+  const links: Link[] = [];
   for (const license of await loadBuiltinEngineLicenses()) {
-    attachments.push({
+    links.push({
       type: "link",
       text: `${license.subject} (${license.spdx})`,
       url: license.url,
     });
     if (license.source) {
-      attachments.push({
+      links.push({
         type: "link",
         text: `${license.subject} Source Code`,
         url: license.source,
       });
     }
   }
-  return attachments;
+  return links;
 }
 
-export async function openCopyright(): Promise<void> {
-  useMessageStore().enqueue({
-    text: "Copyright and License",
-    attachments: [
-      {
-        type: "link",
-        text: t.shogiHome,
-        url: licenseURL,
-      },
-      ...distributionAttachments(),
-      {
-        type: "link",
-        text: "Third Party Libraries",
-        // 依存するライブラリは配布物ごとに変わり得るため、一覧の URL も差し替えられる。
-        url: buildProfile.license.thirdPartyURL || thirdPartyLicenseURL,
-      },
-      {
-        type: "link",
-        text: "Material Icons",
-        url: materialIconsGuideURL,
-      },
-      ...(await builtinEngineAttachments()),
-    ],
-  });
+// ライセンス表示の先頭に並べるリンク。サードパーティのライブラリの一覧は
+// loadThirdPartyLicenses で別に読む。
+export async function loadLicenseLinks(): Promise<Link[]> {
+  return [
+    {
+      type: "link",
+      text: t.shogiHome,
+      url: licenseURL,
+    },
+    ...distributionLinks(),
+    ...(await builtinEngineLinks()),
+  ];
+}
+
+// サードパーティのライセンス一覧の 1 項目。
+// ビルド時に plugins/third_party_licenses.ts が出力する third-party-licenses.json の形。
+export type ThirdPartyLicense = {
+  name: string;
+  version?: string;
+  license: string;
+  publisher?: string;
+  repository?: string;
+  text?: string;
+};
+
+const THIRD_PARTY_LICENSES_URL = "./third-party-licenses.json";
+
+// アプリに同梱されたサードパーティのライセンス一覧を読む。
+// 一覧はビルドごとに作られるため、常にこのアプリ自身に含まれるものと一致する。
+export async function loadThirdPartyLicenses(): Promise<ThirdPartyLicense[]> {
+  const response = await fetch(THIRD_PARTY_LICENSES_URL);
+  if (!response.ok) {
+    throw new Error(
+      `failed to load ${THIRD_PARTY_LICENSES_URL}: ${response.status} ${response.statusText}`,
+    );
+  }
+  const json = await response.json();
+  if (!json || !Array.isArray(json.packages)) {
+    throw new Error(`invalid ${THIRD_PARTY_LICENSES_URL}`);
+  }
+  return json.packages as ThirdPartyLicense[];
+}
+
+// ライセンス表示を開く。
+export function openCopyright(): void {
+  useStore().showLicenseDialog();
 }

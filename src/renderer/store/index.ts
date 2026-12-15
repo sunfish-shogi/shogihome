@@ -169,6 +169,7 @@ class Store {
   private _appState = AppState.NORMAL;
   private _customLayout: LayoutProfile | null = null;
   private _isAppSettingsDialogVisible = false;
+  private _isLicenseDialogVisible = false;
   private _pvPreview?: PVPreview;
   private usiMonitor = new USIMonitor();
   private blackClock = new Clock();
@@ -578,6 +579,19 @@ class Store {
 
   closeAppSettingsDialog(): void {
     this._isAppSettingsDialogVisible = false;
+  }
+
+  // ライセンス表示。対局中などでも開けるように appState とは独立させる。
+  get isLicenseDialogVisible(): boolean {
+    return this._isLicenseDialogVisible;
+  }
+
+  showLicenseDialog(): void {
+    this._isLicenseDialogVisible = true;
+  }
+
+  closeLicenseDialog(): void {
+    this._isLicenseDialogVisible = false;
   }
 
   get usiMonitors(): USIPlayerMonitor[] {

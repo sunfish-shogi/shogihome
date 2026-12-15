@@ -11,6 +11,11 @@ import {
   type BuiltinEngine,
 } from "./plugins/builtin_engines.ts";
 import { buildProfileFromEnv, type BuildProfilePWA } from "./plugins/build_profile.ts";
+import {
+  shogihomeThirdPartyLicenses,
+  THIRD_PARTY_LICENSES_FILE_NAME,
+  THIRD_PARTY_LICENSES_PLUGIN_NAME,
+} from "./plugins/third_party_licenses.ts";
 
 // PWA のマニフェスト (manifest.webmanifest)。
 //
@@ -160,6 +165,18 @@ function injectCrossOriginIsolationBootstrap(): Plugin {
 // renderer へ渡らないビルド時の設定なので、ここで読んで使う。
 const buildProfile = buildProfileFromEnv();
 
+// サードパーティのライセンス一覧。Web 版では Service Worker (src/sw.js) が別のビルドで
+// バンドルされるため、それが import するパッケージ (workbox) も一覧に含める。
+// 共通の設定 (vite.config.mts) のものと差し替える。
+const licenses = shogihomeThirdPartyLicenses({
+  separatelyBundledSources: [path.resolve(import.meta.dirname, "src/sw.js")],
+});
+const basePlugins = (base.plugins || []).filter(
+  (plugin) =>
+    !(plugin && typeof plugin === "object" && "name" in plugin) ||
+    plugin.name !== THIRD_PARTY_LICENSES_PLUGIN_NAME,
+);
+
 export default defineConfig({
   ...base,
   server: {
@@ -176,8 +193,13 @@ export default defineConfig({
       "Cross-Origin-Embedder-Policy": "require-corp",
     },
   },
+  worker: {
+    ...base.worker,
+    plugins: () => [licenses.workerPlugin()],
+  },
   plugins: [
-    ...(base.plugins || []),
+    ...basePlugins,
+    licenses.plugin(),
     injectCrossOriginIsolationBootstrap(),
     // アイコンの差し替えは VitePWA より前に置く。事前キャッシュの一覧を作る前に
     // 出力を確定させるため。
@@ -218,7 +240,12 @@ export default defineConfig({
         // これらは描画時にどのみち取得されるため、転送量は変わらず、
         // 事前キャッシュの完了を待たせなくなるぶんだけ早くなる。
         // 盤・駒の画像も同様に実行時キャッシュで扱う (種類が多く合計 1.5MB ほどあるため)。
-        globPatterns: ["**/*.{js,css,html,webmanifest}", "favicon*.png"],
+        // ライセンス一覧 (third-party-licenses.json) はオフラインでも表示できるように含める。
+        globPatterns: [
+          "**/*.{js,css,html,webmanifest}",
+          "favicon*.png",
+          THIRD_PARTY_LICENSES_FILE_NAME,
+        ],
         // エンジンの成果物は事前キャッシュしない。
         //
         // 将来もっと大きなエンジンが載る可能性があり、事前キャッシュに含めると

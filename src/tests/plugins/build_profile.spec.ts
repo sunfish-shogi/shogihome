@@ -19,7 +19,6 @@ const validProfile = () => ({
       url: "https://example.com/LICENSE",
       sourceURL: "https://example.com/src",
     },
-    thirdPartyURL: "https://example.com/third-party-licenses.html",
   },
 });
 
@@ -33,7 +32,6 @@ describe("plugins/build_profile", () => {
       url: "https://example.com/LICENSE",
       sourceURL: "https://example.com/src",
     });
-    expect(profile.license.thirdPartyURL).toBe("https://example.com/third-party-licenses.html");
   });
 
   // 指定の無い項目は既定値のまま。通常のビルドの挙動を変えないための前提。
@@ -78,9 +76,6 @@ describe("plugins/build_profile", () => {
       /must be an https URL with a host/,
     );
     expect(() => parseBuildProfile(withURL("javascript:alert(1)"))).toThrow(
-      /must be an https URL with a host/,
-    );
-    expect(() => parseBuildProfile({ license: { thirdPartyURL: "file:///etc/passwd" } })).toThrow(
       /must be an https URL with a host/,
     );
   });
@@ -196,7 +191,6 @@ describe("plugins/build_profile", () => {
     expect(profile.license.distribution?.text).toBeTruthy();
     expect(profile.license.distribution?.url).toBeTruthy();
     expect(profile.license.distribution?.sourceURL).toBeTruthy();
-    expect(profile.license.thirdPartyURL).toBeTruthy();
     expect(profile.pwa.id).toBeTruthy();
     expect(profile.pwa.name).toBeTruthy();
 

@@ -114,7 +114,8 @@ WebAssembly モジュールには Rust 標準ライブラリ (`core`・`alloc`�
 
 npm の依存から生成するライセンス一覧 (`docs/third-party-licenses`) とは統合しない (Web 版では使わないため)。
 配布物には electron-builder の `extraResources` で `resources/licenses/rust-standard-library.html` として入れる
-(インストール後のアプリのディレクトリに展開される)。
+(インストール後のアプリのディレクトリに展開される)。メニュー「ヘルプ」→「ライセンス」→「Rust Standard Library」から開く
+(specs/third-party-licenses.md)。
 
 ## SBK 形式
 

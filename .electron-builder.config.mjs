@@ -26,10 +26,19 @@ const config = {
     "dist/prompt.html",
     "dist/monitor.html",
     "dist/layout-manager.html",
+    // アプリ内のライセンス表示が読むレンダラーのライセンス一覧 (plugins/third_party_licenses.ts)
+    "dist/third-party-licenses.json",
     "dist/packed",
     "!node_modules/**/*",
   ],
+  // ライセンス表示は resources/licenses/ に置き、アプリのメニューから開く。
+  // 詳細は specs/third-party-licenses.md を参照。
   extraResources: [
+    // npm の依存のライセンス一覧 (scripts/report-license.ts が electron:pack で出力する)
+    {
+      from: "dist/licenses",
+      to: "licenses",
+    },
     // WebAssembly モジュール (wasm/) に含まれる Rust 標準ライブラリのライセンス表示
     {
       from: "wasm/licenses/rust-standard-library.html",

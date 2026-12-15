@@ -34,14 +34,18 @@ import { AppState } from "@/common/control/state.js";
 import { openHowToUse, openLatestReleasePage, openStableReleasePage, openWebsite } from "./help.js";
 import { t } from "@/common/i18n/index.js";
 import { getAppPath } from "@/background/proc/path-electron.js";
-import { chromiumLicensePath, electronLicensePath } from "@/background/proc/path.js";
+import {
+  getChromiumLicensePath,
+  getElectronLicensePath,
+  getRustStandardLibraryLicensePath,
+  getThirdPartyLicensesPath,
+} from "@/background/proc/path.js";
 import { openCacheDirectory } from "@/background/image/cache.js";
 import { openEnginePackagesDirectory } from "@/background/usi/wasm/install.js";
 import { refreshCustomPieceImages } from "./debug.js";
 import { LogType } from "@/common/log.js";
 import { createLayoutManagerWindow } from "./layout.js";
-import { licenseURL, thirdPartyLicenseURL, websiteURL } from "@/common/links/github.js";
-import { materialIconsGuideURL } from "@/common/links/google.js";
+import { licenseURL, websiteURL } from "@/common/links/github.js";
 import { openPath } from "@/background/helpers/electron.js";
 import { createMonitorWindow } from "./monitor.js";
 import { createListItems } from "@/common/message.js";
@@ -771,27 +775,34 @@ function createMenuTemplate(window: BrowserWindow) {
               },
             },
             {
+              // レンダラーに組み込まれたライブラリなど。Web 版と同じアプリ内の表示を開く。
               label: "Third Party Libraries",
+              click: () => onMenuEvent(MenuEvent.LICENSE_DIALOG),
+            },
+            { type: "separator" },
+            // 以下はデスクトップ版だけが含むもの。インストール先のファイルを開く。
+            {
+              label: "npm Packages",
               click: () => {
-                shell.openExternal(thirdPartyLicenseURL);
+                openPath(getThirdPartyLicensesPath()).catch(sendError);
               },
             },
             {
-              label: "Material Icons",
+              label: "Rust Standard Library",
               click: () => {
-                shell.openExternal(materialIconsGuideURL);
+                openPath(getRustStandardLibraryLicensePath()).catch(sendError);
               },
             },
             {
               label: "Electron",
               click: () => {
-                openPath(electronLicensePath).catch(sendError);
+                openPath(getElectronLicensePath()).catch(sendError);
               },
             },
             {
               label: "Chromium",
               click: () => {
-                openPath(chromiumLicensePath).catch(sendError);
+                openPath(getChromiumLicensePath()).catch(sendError);
               },
             },
           ],
