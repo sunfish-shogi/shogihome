@@ -216,8 +216,8 @@ export function parseBuildProfile(json: unknown, baseDir: string): BuildProfile 
     }
   }
   if (record.license !== undefined) {
-    // サードパーティのライセンス一覧はビルドごとに生成するため指定は無い
-    // (specs/third-party-licenses.md)。
+    // サードパーティのライセンス一覧は、どの配布物でもビルド時に自動で生成される
+    // (specs/third-party-licenses.md)。そのため、プロファイルで一覧の URL を指定する項目は設けない。
     const license = asRecord(record.license, "profile.license", ["distribution"]);
     if (license.distribution !== undefined) {
       const key = "profile.license.distribution";
