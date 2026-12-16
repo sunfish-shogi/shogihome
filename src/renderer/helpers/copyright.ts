@@ -61,8 +61,8 @@ async function builtinEngineLinks(): Promise<Link[]> {
   return links;
 }
 
-// ライセンス表示の先頭に並べるリンク。サードパーティのライブラリの一覧は
-// loadThirdPartyLicenses で別に読む。
+// ShogiHome 本体・配布物・組み込みエンジンのライセンスへのリンク。
+// サードパーティのライブラリの一覧は loadThirdPartyLicenses で読む。
 export async function loadLicenseLinks(): Promise<Link[]> {
   return [
     {

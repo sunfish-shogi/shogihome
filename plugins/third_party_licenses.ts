@@ -2,15 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Plugin } from "vite";
 
-// サードパーティのライセンス一覧 (specs/third-party-licenses.md)。
-//
-// ここには 2 つの役割がある。
-//
-// - Vite のプラグイン (thirdPartyLicenses): レンダラーのバンドル (Worker を含む) に
-//   実際に入った npm パッケージを集め、third-party-licenses.json として出力する。
-//   アプリ内のライセンス表示がこれを読む。デスクトップ版でもブラウザ版でも同じ。
-// - デスクトップ版に同梱する一覧 (scripts/report-license.ts) と共通の処理:
-//   ライセンスファイルの探し方と、許可するライセンスの判定。
+// サードパーティのライセンス一覧を作る (specs/third-party-licenses.md)。
 
 // 許可するライセンス (SPDX 識別子)。
 export const ALLOWED_LICENSES = [
@@ -29,7 +21,7 @@ export const ALLOWED_LICENSES = [
 ];
 
 const LICENSE_FILE_PATTERNS = [/^LICEN[CS]E(-\w+)?$/, /^COPYING$/, /^README$/];
-// Files bundled with the primary license file in the report, matched against the whole
+// Files read together with the primary license file, matched against the whole
 // upper-cased file name: additional license texts (e.g. "LICENSE-APACHE-2.0"), Apache-2.0
 // NOTICE files and the IJG README that the IJG License requires to be distributed.
 const SUPPLEMENTARY_FILE_PATTERNS = [
@@ -223,7 +215,7 @@ export function collectPackageLicenses(
   }
 }
 
-// npm 以外の経路でバンドルに入るもの (アイコン画像など) のライセンス。
+// npm 以外の経路でバンドルに入るもののライセンス。
 export type ExtraLicense = Omit<ThirdPartyLicense, "text"> & {
   // ライセンスの全文のファイル。
   file: string;
@@ -244,9 +236,6 @@ export function buildLicenseList(
 }
 
 // package-lock.json に載っている dev 以外の全てのパッケージのライセンスを集める。
-//
-// デスクトップ版に同梱する一覧 (scripts/report-license.ts) はこれで作る。
-// 開発サーバーではバンドルが作られないため、アプリ内の一覧もこれで代用する。
 //
 // strict を指定すると、node_modules が package-lock.json と食い違う場合に例外を投げる
 // (省略可能な依存が入っていないだけなら飛ばす)。
@@ -295,9 +284,8 @@ export function collectLockfileLicenses(
 // ソースファイルが import しているパッケージと、その依存 (dependencies) を辿って
 // ライセンスを集める。
 //
-// 本体のバンドルより後に別のビルドで作られるもの (PWA の Service Worker) に使う。
-// それらのバンドルの結果を待つと一覧の出力が間に合わないため、import の宣言から求める。
-// 実際にバンドルされるもの (tree-shaking の後) より多くなることはあっても、少なくはならない。
+// バンドルの結果ではなく import の宣言から求めるため、実際にバンドルされるもの
+// (tree-shaking の後) より多くなることはあっても、少なくはならない。
 export function collectImportedPackageLicenses(
   sourceFiles: string[],
   rootDir: string,
@@ -359,15 +347,15 @@ export function collectImportedPackageLicenses(
 export type ThirdPartyLicensesOptions = {
   // npm 以外の経路でバンドルに入るもののライセンス。一覧の末尾に並ぶ。
   extras?: ExtraLicense[];
-  // 別のビルドでバンドルされるソースファイル (PWA の Service Worker)。
+  // このビルドとは別にバンドルされるソースファイル。
   // import しているパッケージを一覧に含める。collectImportedPackageLicenses を参照。
   separatelyBundledSources?: string[];
 };
 
-// レンダラーのバンドルに入ったパッケージのライセンス一覧を出力するプラグイン。
+// バンドルに入ったパッケージのライセンス一覧を third-party-licenses.json として出力するプラグイン。
 //
-// Worker は別のバンドルとして作られるため、vite.config の worker.plugins にも
-// workerPlugin() を登録すること。Worker のバンドルは本体のバンドルの変換中に作られるので、
+// Worker は別のバンドルとして作られるため、Worker も対象にするには worker.plugins に
+// workerPlugin() を登録する。Worker のバンドルは本体のバンドルの変換中に作られるので、
 // 本体の generateBundle の時点では集め終わっている。
 export function thirdPartyLicenses(options: ThirdPartyLicensesOptions = {}) {
   const extras = options.extras || [];
@@ -432,7 +420,7 @@ export function thirdPartyLicenses(options: ThirdPartyLicensesOptions = {}) {
 
 export const THIRD_PARTY_LICENSES_PLUGIN_NAME = "shogihome-third-party-licenses";
 
-// ShogiHome のレンダラーの一覧の設定。npm 以外の経路で入るものをここに書く。
+// ShogiHome の一覧の設定。npm 以外の経路で入るものをここに書く。
 export function shogihomeThirdPartyLicenses(
   options: Omit<ThirdPartyLicensesOptions, "extras"> = {},
 ) {

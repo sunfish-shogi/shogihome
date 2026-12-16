@@ -34,7 +34,7 @@ const config = {
   // ライセンス表示は resources/licenses/ に置き、アプリのメニューから開く。
   // 詳細は specs/third-party-licenses.md を参照。
   extraResources: [
-    // npm の依存のライセンス一覧 (scripts/report-license.ts が electron:pack で出力する)
+    // npm の依存のライセンス一覧 (scripts/report-license.ts が electron:compile で出力する)
     {
       from: "dist/licenses",
       to: "licenses",

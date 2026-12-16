@@ -57,7 +57,7 @@ Web 版ではオフラインでも表示できるように事前キャッシュ�
 
 ## デスクトップ版の同梱物 (resources/licenses/)
 
-`npm run electron:pack` の最後に `scripts/report-license.ts` が `dist/licenses/` へ
+`npm run electron:compile` の最後に `scripts/report-license.ts` が `dist/licenses/` へ
 `third-party-licenses.html` と `third-party-licenses/*.txt` を出力し、
 electron-builder の `extraResources` が `resources/licenses/` に入れる。
 対象は `package-lock.json` の dev 以外の全ての npm パッケージである

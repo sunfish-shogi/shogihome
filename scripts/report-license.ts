@@ -1,14 +1,11 @@
-// report-license: デスクトップ版に同梱するサードパーティのライセンス一覧を出力する。
+// report-license: npm の依存のライセンス一覧を出力する。
 //
 // Usage: npx tsx scripts/report-license.ts [outputDir]
 //
 // package-lock.json に載っている dev 以外の全ての npm パッケージを対象とし、
 // <outputDir>/third-party-licenses.html と <outputDir>/third-party-licenses/*.txt を出力する
-// (既定は dist/licenses)。electron-builder がこれを resources/licenses/ に入れ、
-// アプリのメニューから開く。許可されていないライセンスが含まれていれば終了コード 1 で終わる。
-//
-// アプリ内で表示するレンダラーの一覧はビルド時に Vite のプラグインが作る
-// (plugins/third_party_licenses.ts)。仕様は specs/third-party-licenses.md を参照。
+// (既定は dist/licenses)。許可されていないライセンスが含まれていれば終了コード 1 で終わる。
+// 仕様は specs/third-party-licenses.md を参照。
 import fs from "node:fs";
 import path from "node:path";
 import { collectLockfileLicenses, type ThirdPartyLicense } from "@plugins/third_party_licenses.js";
