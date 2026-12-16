@@ -66,6 +66,11 @@ electron-builder の `extraResources` が `resources/licenses/` に入れる。
 Electron と Chromium のライセンス表示は electron-builder が配置する。Windows / Linux では
 実行ファイルの隣、macOS では `.app` の `Contents/Resources` にある (`src/background/proc/path.ts`)。
 
+開発時 (`npm run electron:serve`・`npm run electron:preview`) の Electron は
+`node_modules/electron/dist` のもので、上の場所には何も無い。メニューはリポジトリの中の元のファイル
+(`dist/licenses/`・`wasm/licenses/`・`node_modules/electron/dist/`) を開く。
+`dist/licenses/` は `electron:compile` (と `electron:compile:serve`) で `npm run license` を実行して作る。
+
 GitHub リリースの zip には `LICENSE.txt` (ShogiHome 本体) だけを同封する。
 サードパーティのライセンスはインストーラー (アプリ) の中に含まれている。
 
