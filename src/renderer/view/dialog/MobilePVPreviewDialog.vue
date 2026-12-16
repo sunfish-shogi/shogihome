@@ -282,8 +282,10 @@ const displayPV = computed(() => {
 dialog.mobile-pv-preview {
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   max-width: 100vw;
   max-height: 100vh;
+  max-height: 100dvh;
   margin: 0;
   padding: 0;
   border: none;
