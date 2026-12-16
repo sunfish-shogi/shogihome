@@ -1,26 +1,28 @@
 <template>
   <DialogFrame limited @cancel="onClose">
     <div class="title">Copyright and License</div>
-    <div class="form-group links">
-      <button v-for="(link, index) of links" :key="index" @click="api.openWebBrowser(link.url)">
-        {{ link.text }}
-      </button>
-    </div>
-    <div class="form-group third-party">
-      <div class="section-title">Third Party Libraries</div>
-      <div class="packages scroll">
-        <div v-if="packages === null" class="note">Loading...</div>
-        <details v-for="(pkg, index) of packages" :key="index" class="package">
-          <summary>{{ packageLabel(pkg) }}</summary>
+    <div class="form-group entries scroll">
+      <!-- ShogiHome やエンジンのライセンスはリンクとして、アコーディオンの見出しと揃えて並べる。 -->
+      <div v-for="(link, index) of links" :key="`link-${index}`" class="entry">
+        <span class="marker"></span>
+        <a class="link" @click="api.openWebBrowser(link.url)">{{ link.text }}</a>
+      </div>
+      <div v-if="packages === null" class="entry">
+        <span class="marker"></span>
+        <span>Loading...</span>
+      </div>
+      <details v-for="(pkg, index) of packages" :key="`package-${index}`" class="entry package">
+        <summary><span class="marker"></span>{{ packageLabel(pkg) }}</summary>
+        <div class="package-body">
           <div v-if="pkg.publisher" class="package-info">{{ pkg.publisher }}</div>
           <div v-if="pkg.repository" class="package-info">
-            <a class="repository" @click="api.openWebBrowser(pkg.repository)">
+            <a class="link" @click="api.openWebBrowser(pkg.repository)">
               {{ pkg.repository }}
             </a>
           </div>
           <pre v-if="pkg.text" class="license-text">{{ pkg.text }}</pre>
-        </details>
-      </div>
+        </div>
+      </details>
     </div>
     <div class="main-buttons">
       <button autofocus data-hotkey="Escape" @click="onClose">{{ t.close }}</button>
@@ -67,42 +69,47 @@ const onClose = () => {
 </script>
 
 <style scoped>
-.links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+.entries {
   width: min(640px, calc(100vw - 80px));
-}
-.third-party {
-  width: min(640px, calc(100vw - 80px));
-}
-.section-title {
-  text-align: left;
-  font-weight: bold;
-}
-.packages {
-  height: calc(100vh - 300px);
-  max-height: 480px;
-  margin-top: 5px;
+  height: calc(100vh - 220px);
+  max-height: 560px;
   text-align: left;
 }
-.package {
+.entry {
   margin: 2px 0;
 }
+/* リンクとアコーディオンの見出しの文字の位置を揃えるため、どちらも同じ幅の印の欄を持つ。 */
+.marker {
+  display: inline-block;
+  width: 1.2em;
+}
 .package > summary {
+  display: block;
+  list-style: none;
   cursor: pointer;
   user-select: text;
 }
+.package > summary::-webkit-details-marker {
+  display: none;
+}
+.package > summary > .marker::before {
+  content: "\25B6";
+  font-size: 0.8em;
+}
+.package[open] > summary > .marker::before {
+  content: "\25BC";
+}
+.package-body {
+  margin-left: 1.2em;
+}
 .package-info {
-  margin-left: 1em;
   font-size: 0.9em;
 }
-.repository {
+.link {
   cursor: pointer;
   text-decoration: underline;
 }
 .license-text {
-  margin-left: 1em;
   font-size: 0.8em;
   white-space: pre-wrap;
   user-select: text;
