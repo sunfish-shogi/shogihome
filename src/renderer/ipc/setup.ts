@@ -298,6 +298,9 @@ export function setup(): void {
       case MenuEvent.APP_SETTINGS_DIALOG:
         store.showAppSettingsDialog();
         break;
+      case MenuEvent.LICENSE_DIALOG:
+        store.showLicenseDialog();
+        break;
       case MenuEvent.USI_ENGINES_DIALOG:
         store.showUsiEngineManagementDialog();
         break;

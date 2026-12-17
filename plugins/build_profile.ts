@@ -73,8 +73,6 @@ export type BuildProfile = {
     // 配布物 (結合物) 自身のライセンス。
     // GPL のエンジンを組み込んだ版では、結合物全体がそのライセンスに従うため必要になる。
     distribution?: BuildProfileDistribution;
-    // npm の依存のライセンス一覧の URL。配布物ごとに用意する場合に指定する。
-    thirdPartyURL?: string;
   };
 };
 
@@ -218,7 +216,9 @@ export function parseBuildProfile(json: unknown, baseDir: string): BuildProfile 
     }
   }
   if (record.license !== undefined) {
-    const license = asRecord(record.license, "profile.license", ["distribution", "thirdPartyURL"]);
+    // サードパーティのライセンス一覧は、どの配布物でもビルド時に自動で生成される
+    // (specs/third-party-licenses.md)。そのため、プロファイルで一覧の URL を指定する項目は設けない。
+    const license = asRecord(record.license, "profile.license", ["distribution"]);
     if (license.distribution !== undefined) {
       const key = "profile.license.distribution";
       const distribution = asRecord(license.distribution, key, ["text", "url", "sourceURL"]);
@@ -232,12 +232,6 @@ export function parseBuildProfile(json: unknown, baseDir: string): BuildProfile 
           `${key}.sourceURL`,
         );
       }
-    }
-    if (license.thirdPartyURL !== undefined) {
-      profile.license.thirdPartyURL = asHttpsURL(
-        license.thirdPartyURL,
-        "profile.license.thirdPartyURL",
-      );
     }
   }
   return profile;

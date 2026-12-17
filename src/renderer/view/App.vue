@@ -24,6 +24,7 @@
     <RecordIndexDialog v-if="store.appState === AppState.RECORD_INDEX_DIALOG" />
     <PositionImageExportDialog v-if="store.appState === AppState.EXPORT_POSITION_IMAGE_DIALOG" />
     <AppSettingsDialog v-if="store.isAppSettingsDialogVisible" />
+    <LicenseDialog v-if="store.isLicenseDialogVisible" />
     <PasteDialog v-if="store.appState === AppState.PASTE_DIALOG" />
     <LaunchUSIEngineDialog v-if="store.appState === AppState.LAUNCH_USI_ENGINE_DIALOG" />
     <ConnectToCSAServerDialog v-if="store.appState === AppState.CONNECT_TO_CSA_SERVER_DIALOG" />
@@ -113,6 +114,7 @@ import ResearchDialog from "@/renderer/view/dialog/ResearchDialog.vue";
 import USIEngineManagementDialog from "@/renderer/view/dialog/USIEngineManagementDialog.vue";
 import PositionImageExportDialog from "@/renderer/view/dialog/PositionImageExportDialog.vue";
 import AppSettingsDialog from "@/renderer/view/dialog/AppSettingsDialog.vue";
+import LicenseDialog from "@/renderer/view/dialog/LicenseDialog.vue";
 import PasteDialog from "@/renderer/view/dialog/PasteDialog.vue";
 import BusyMessage from "@/renderer/view/dialog/BusyMessage.vue";
 import ConfirmDialog from "@/renderer/view/dialog/ConfirmDialog.vue";

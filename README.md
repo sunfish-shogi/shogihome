@@ -154,6 +154,4 @@ npm run lint
 
 ### Dependencies
 
-レンダラープロセスで使用しているライブラリは [THIRD PARTY LICENSES](https://sunfish-shogi.github.io/shogihome/third-party-licenses.html) を参照してください。
-
-Electron と Chromium については electron-builder によって成果物にバンドルされます。
+依存ライブラリのライセンスはビルド時にアプリにバンドルされ、アプリ画面上で確認できます。

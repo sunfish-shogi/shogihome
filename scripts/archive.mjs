@@ -25,11 +25,8 @@ function createArchive(outputPath, globPattern) {
       .on("error", reject);
     archive.pipe(output);
     archive.glob(globPattern, { cwd: "dist" });
+    // サードパーティのライセンスはインストーラー (アプリ) の中に含まれ、アプリから開ける。
     archive.file("LICENSE", { name: "LICENSE.txt" });
-    archive.file("docs/third-party-licenses.html", {
-      name: "third-party-licenses.html",
-    });
-    archive.glob("third-party-licenses/*.txt", { cwd: "docs" });
     archive.finalize().catch(reject);
   });
 }

@@ -41,8 +41,7 @@ SHOGIHOME_BUILD_PROFILE=../shogihome-plus.json npm run build
       "text": "ShogiHome+Example (GPLv3)",
       "url": "https://github.com/example/shogihome-plus/blob/main/LICENSE",
       "sourceURL": "https://github.com/example/shogihome-plus"
-    },
-    "thirdPartyURL": "https://example.github.io/shogihome-plus/third-party-licenses.html"
+    }
   }
 }
 ```
@@ -63,7 +62,6 @@ SHOGIHOME_BUILD_PROFILE=../shogihome-plus.json npm run build
 | `license.distribution.text`      | (無し)  | ライセンス表示に足す配布物自身の表記                     |
 | `license.distribution.url`       | (無し)  | その全文の URL。`text` と対で指定する                    |
 | `license.distribution.sourceURL` | (無し)  | 配布物のソースの入手先。コピーレフトのライセンスでは必須 |
-| `license.thirdPartyURL`          | 本家    | npm の依存のライセンス一覧の URL                         |
 
 `features.mobileResearch` と `features.mobileMateSearch` のどちらかを有効にすると、モバイルウェブの
 UI に「思考」タブ (読み筋と評価値グラフ) も出る。どちらもエンジンの読み筋を見せる機能のため。
@@ -181,3 +179,7 @@ SHOGIHOME_BUILD_PROFILE=../shogihome-plus.json npx vitest run src/tests/engines/
 | 配布物のソース         | `license.distribution.sourceURL`       |
 | エンジンのライセンス   | エンジンの `engine.json` の `licenses` |
 | エンジンのソース       | 同 `licenses[].source`                 |
+| サードパーティの依存   | ビルド時に生成される (指定は不要)      |
+
+サードパーティのライセンス一覧は、その配布物のビルドに実際に入ったものからビルドごとに
+生成される (specs/third-party-licenses.md)。以前の `license.thirdPartyURL` は廃止した。
