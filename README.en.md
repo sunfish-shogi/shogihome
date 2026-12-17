@@ -156,5 +156,4 @@ These assets are provided under [Apache License 2.0](https://www.apache.org/lice
 
 ### Dependencies
 
-The licenses of the third-party libraries are generated at build time and bundled with the app.
-They can be viewed from the license screen in the app (see [specs/third-party-licenses.md](specs/third-party-licenses.md)).
+The licenses of the dependencies are bundled into the app at build time and can be viewed in the app.

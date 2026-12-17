@@ -154,5 +154,4 @@ npm run lint
 
 ### Dependencies
 
-サードパーティのライブラリのライセンスはビルド時に生成してアプリに同梱しており、アプリのライセンス表示から確認できます
-([specs/third-party-licenses.md](specs/third-party-licenses.md) を参照)。
+依存ライブラリのライセンスはビルド時にアプリにバンドルされ、アプリ画面上で確認できます。
