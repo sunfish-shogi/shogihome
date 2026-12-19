@@ -81,6 +81,23 @@ function containsMillisecondTime(record: ImmutableRecord): boolean {
   return found;
 }
 
+/**
+ * 本譜の末尾が終局を表す特殊な指し手かどうかを判定する。
+ * 中断は対局が再開される可能性があるため終局とみなさない。
+ */
+function isGameFinished(record: ImmutableRecord): boolean {
+  let node = record.first;
+  while (node.next) {
+    node = node.next;
+  }
+  return !(node.move instanceof Move) && node.move.type !== SpecialMoveType.INTERRUPT;
+}
+
+export type RemoteRecordImportResult = {
+  /** 取得した棋譜の本譜が終局しているかどうか */
+  gameFinished: boolean;
+};
+
 function formatTimeLimitCSAV3(settings: TimeLimitSettings): string {
   return settings.timeSeconds + "+" + settings.byoyomi + "+" + settings.increment;
 }
@@ -326,12 +343,12 @@ export class RecordManager {
    * Web から棋譜を取得する。
    * URL を指定した場合は棋譜を置き換え、省略した場合は取得元 URL から再取得して現在の棋譜へマージする。
    * 再取得の場合、取得中に棋譜が置き換わったり canApply が false を返したりしたときは結果を破棄する。
-   * @returns 取得した棋譜を反映した場合は true、破棄した場合は false
+   * @returns 取得した棋譜を反映した場合はその結果、破棄した場合は undefined
    */
   async importRecordFromRemoteURL(
     url?: string,
     option?: { canApply?: () => boolean },
-  ): Promise<boolean> {
+  ): Promise<RemoteRecordImportResult | undefined> {
     const replaceMode = !!url;
     url = url || this._sourceURL;
     if (!url) {
@@ -340,20 +357,21 @@ export class RecordManager {
     const record = this._record;
     const data = await api.loadRemoteTextFile(url);
     if (option?.canApply && !option.canApply()) {
-      return false;
+      return;
     }
     if (!replaceMode && (this._record !== record || this._sourceURL !== url)) {
       // 取得中に別の棋譜へ置き換わった場合は結果を破棄する。
-      return false;
+      return;
     }
     const recordOrError = this.parseRecordData(data);
     if (recordOrError instanceof Error) {
       throw recordOrError;
     }
+    const result = { gameFinished: isGameFinished(recordOrError) };
     if (replaceMode) {
       this.replaceRecord(recordOrError);
       this._sourceURL = url;
-      return true;
+      return result;
     }
     // 最終手を選択していた場合は、マージ後も最終手へ移動する。
     const wasLastMove = !this._record.current.next;
@@ -364,7 +382,7 @@ export class RecordManager {
     if (wasLastMove) {
       this._record.goto(Number.MAX_SAFE_INTEGER);
     }
-    return true;
+    return result;
   }
 
   exportRecordAsBuffer(

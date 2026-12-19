@@ -749,6 +749,7 @@ export const en: Texts = {
   addFolder: "Add Folder",
   rescan: "Rescan",
   automaticUpdate: "Automatic Update",
+  automaticUpdateStoppedBecauseGameFinished: "Automatic update stopped because the game has ended",
   updating: "Updating",
   lastUpdatedAt: "Last updated",
   result: "Result",
