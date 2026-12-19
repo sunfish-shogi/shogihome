@@ -4,5 +4,11 @@
     "package": "cross-spawn",
     "reason": "ビルド時にのみ使用され配布物に含まれない。信頼できない入力を渡す経路もない。",
     "expires": "2027-06-30"
+  },
+  {
+    "id": "GHSA-p4f5-76q4-ffq7",
+    "package": "vite",
+    "reason": "ビルド時のみ。サポートブランチ更新済み。",
+    "expires": "2027-06-30"
   }
 ]
