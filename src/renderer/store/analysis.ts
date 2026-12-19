@@ -114,6 +114,18 @@ export class AnalysisManager {
       : this.settings.startCriteria.number - 1;
   }
 
+  // 現在の局面が開始手数・終了手数で指定された範囲内かどうかを返す。
+  private isInRange(): boolean {
+    const ply = this.recordManager.record.current.ply;
+    if (this.settings.startCriteria.enableNumber && ply < this.minPly()) {
+      return false;
+    }
+    if (this.settings.endCriteria.enableNumber && ply > this.settings.endCriteria.number) {
+      return false;
+    }
+    return true;
+  }
+
   // 片側の手番の局面のみを解析するかどうか
   private isOneSided(): boolean {
     return this.settings.targetTurn !== AnalysisTargetTurn.ALL;
@@ -211,6 +223,12 @@ export class AnalysisManager {
     // エンジンが初期化されていない場合は終了する。
     if (!this.researcher) {
       this.onError(new Error("エンジンが初期化されていません。"));
+      this.finish();
+      return;
+    }
+    // 解析範囲外の局面の場合は終了する。
+    // (開始手数が棋譜の手数を超えている場合など、最初の局面が範囲外になることがある。)
+    if (!this.isInRange()) {
       this.finish();
       return;
     }

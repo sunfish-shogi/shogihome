@@ -634,6 +634,39 @@ describe("store/analysis", () => {
     });
   }
 
+  for (const descending of [false, true]) {
+    it(`one-sided-start-beyond-record (descending=${descending})`, async () => {
+      mockUSIPlayer.prototype.launch.mockResolvedValue();
+      mockUSIPlayer.prototype.startResearch.mockResolvedValue();
+      mockUSIPlayer.prototype.close.mockResolvedValue();
+      const recordManager = new RecordManager();
+      recordManager.importRecord(
+        "position sfen lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1 moves 7g7f 3c3d 2g2f 8c8d resign",
+      );
+      const onFinish = vi.fn();
+      const onError = vi.fn();
+      const manager = new AnalysisManager(recordManager)
+        .on("finish", onFinish)
+        .on("error", onError);
+      await manager.start({
+        ...baseAnalysisSettings,
+        startCriteria: { enableNumber: true, number: 20 },
+        endCriteria: { enableNumber: false, number: 0 },
+        descending,
+        targetTurn: AnalysisTargetTurn.BLACK,
+      });
+      runAnalysis(manager);
+      expect(onFinish).toBeCalledTimes(1);
+      expect(onError).not.toBeCalled();
+      // 開始手数が棋譜の手数を超えている場合は何も探索せず、コメントも書き込まない。
+      expect(mockUSIPlayer.prototype.startResearch).not.toBeCalled();
+      for (let ply = 0; ply <= 5; ply++) {
+        recordManager.changePly(ply);
+        expect(recordManager.record.current.comment).toBe("");
+      }
+    });
+  }
+
   it("white-turn-only-descending", async () => {
     mockUSIPlayer.prototype.launch.mockResolvedValue();
     mockUSIPlayer.prototype.startResearch.mockResolvedValue();
