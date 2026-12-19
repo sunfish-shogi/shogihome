@@ -167,11 +167,13 @@ const onToggleBranchTree = (enabled: boolean) => {
   min-height: 0;
 }
 .remote-record-control {
+  margin-top: 5px;
   align-items: center;
 }
 .remote-record-control > button.fetch {
   flex: 1 1 auto;
   min-width: 0;
   margin-right: 5px;
+  padding: 3px;
 }
 </style>
