@@ -88,7 +88,7 @@ export class AnalysisManager {
       // 昇順の場合
       if (this.settings.startCriteria.enableNumber) {
         // 開始手数が指定されている場合はそれに従う。
-        return this.minPly();
+        return this.settings.startCriteria.number - 1;
       } else {
         // 開始手数が指定されていない場合は棋譜の先頭から開始する。
         return 0;
@@ -105,34 +105,21 @@ export class AnalysisManager {
     }
   }
 
-  // 開始手数の指定がある場合に探索する最小の手数を返す。
-  private minPly(): number {
-    // 全ての手を解析する場合は、開始手数の指し手を評価するためにその 1 手前の局面から探索する。
-    // 片側の手番のみを解析する場合は 1 手前の局面を探索しないので、開始手数の局面から探索する。
-    return this.isOneSided()
-      ? this.settings.startCriteria.number
-      : this.settings.startCriteria.number - 1;
-  }
-
-  // 片側の手番の指し手のみを解析するかどうか
+  // 片側の手番の局面のみを解析するかどうか
   private isOneSided(): boolean {
     return this.settings.targetTurn !== AnalysisTargetTurn.ALL;
   }
 
   // 現在の局面が探索対象かどうかを返す。
-  // 片側の手番のみを解析する場合は、対象の手番の指し手を指した直後の局面だけを探索する。
+  // 片側の手番のみを解析する場合は、対象の手番が指す局面だけを探索する。
   private isTargetPosition(): boolean {
     if (!this.isOneSided()) {
       return true;
     }
-    const record = this.recordManager.record;
-    if (!(record.current.move instanceof Move)) {
-      return false;
-    }
-    const moveColor = reverseColor(record.position.color);
+    const color = this.recordManager.record.position.color;
     return this.settings.targetTurn === AnalysisTargetTurn.BLACK
-      ? moveColor === Color.BLACK
-      : moveColor === Color.WHITE;
+      ? color === Color.BLACK
+      : color === Color.WHITE;
   }
 
   close(): void {
@@ -194,7 +181,7 @@ export class AnalysisManager {
       // 終了条件を満たしている場合はここで打ち切る。
       if (
         this.settings.startCriteria.enableNumber &&
-        this.recordManager.record.current.ply < this.minPly()
+        this.recordManager.record.current.ply < this.settings.startCriteria.number - 1
       ) {
         this.finish();
         return;

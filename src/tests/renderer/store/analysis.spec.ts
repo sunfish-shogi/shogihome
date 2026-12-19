@@ -534,25 +534,28 @@ describe("store/analysis", () => {
     expect(onFinish).toBeCalledTimes(1);
     expect(onError).not.toBeCalled();
     expect(mockUSIPlayer.prototype.close).toBeCalledTimes(1);
-    // 先手の指し手の直後の局面のみを探索する。
+    // 先手番の局面のみを探索する。
     expect(startResearchUSIs()).toEqual([
-      "position startpos moves 7g7f",
-      "position startpos moves 7g7f 3c3d 2g2f",
+      "position startpos",
+      "position startpos moves 7g7f 3c3d",
+      "position startpos moves 7g7f 3c3d 2g2f 8c8d",
     ]);
     recordManager.changePly(0);
-    expect(recordManager.record.current.comment).toBe("");
-    recordManager.changePly(1);
     expect(recordManager.record.current.comment).toBe(
       "互角\n#評価値=10\n#エンジン=my usi engine\n",
     );
-    recordManager.changePly(2);
+    recordManager.changePly(1);
     expect(recordManager.record.current.comment).toBe("");
-    recordManager.changePly(3);
+    recordManager.changePly(2);
     expect(recordManager.record.current.comment).toBe(
       "互角\n#評価値=20\n#エンジン=my usi engine\n",
     );
-    recordManager.changePly(4);
+    recordManager.changePly(3);
     expect(recordManager.record.current.comment).toBe("");
+    recordManager.changePly(4);
+    expect(recordManager.record.current.comment).toBe(
+      "互角\n#評価値=30\n#エンジン=my usi engine\n",
+    );
     recordManager.changePly(5);
     expect(recordManager.record.current.comment).toBe("");
   });
@@ -577,18 +580,18 @@ describe("store/analysis", () => {
     runAnalysis(manager);
     expect(onFinish).toBeCalledTimes(1);
     expect(onError).not.toBeCalled();
-    // 開始手数より前の後手の指し手 (2 手目) は解析しない。
+    // 2 手目から 6 手目までの局面のうち、後手番の局面のみを探索する。
     expect(startResearchUSIs()).toEqual([
-      "position startpos moves 7g7f 3c3d 2g2f 8c8d",
-      "position startpos moves 7g7f 3c3d 2g2f 8c8d 2f2e 8d8e",
+      "position startpos moves 7g7f 3c3d 2g2f",
+      "position startpos moves 7g7f 3c3d 2g2f 8c8d 2f2e",
     ]);
-    for (const ply of [0, 1, 2, 3, 5, 7]) {
+    for (const ply of [0, 1, 2, 4, 6, 7]) {
       recordManager.changePly(ply);
       expect(recordManager.record.current.comment).toBe("");
     }
-    recordManager.changePly(4);
+    recordManager.changePly(3);
     expect(recordManager.record.current.comment).toContain("#評価値=10");
-    recordManager.changePly(6);
+    recordManager.changePly(5);
     expect(recordManager.record.current.comment).toContain("#評価値=20");
   });
 
@@ -614,14 +617,17 @@ describe("store/analysis", () => {
     expect(onFinish).toBeCalledTimes(1);
     expect(onError).not.toBeCalled();
     expect(startResearchUSIs()).toEqual([
-      "position startpos moves 7g7f 3c3d 2g2f 8c8d 2f2e 8d8e",
-      "position startpos moves 7g7f 3c3d 2g2f 8c8d",
+      "position startpos moves 7g7f 3c3d 2g2f 8c8d 2f2e 8d8e 2e2d",
+      "position startpos moves 7g7f 3c3d 2g2f 8c8d 2f2e",
+      "position startpos moves 7g7f 3c3d 2g2f",
     ]);
-    recordManager.changePly(6);
+    recordManager.changePly(7);
     expect(recordManager.record.current.comment).toContain("#評価値=10");
-    recordManager.changePly(4);
+    recordManager.changePly(5);
     expect(recordManager.record.current.comment).toContain("#評価値=20");
-    recordManager.changePly(2);
+    recordManager.changePly(3);
+    expect(recordManager.record.current.comment).toContain("#評価値=30");
+    recordManager.changePly(1);
     expect(recordManager.record.current.comment).toBe("");
   });
 

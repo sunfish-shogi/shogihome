@@ -1,11 +1,11 @@
 import { CommentBehavior } from "./comment.js";
 import { USIEngine } from "./usi.js";
 
-// 解析対象とする指し手の手番
+// 解析対象とする局面の手番
 export enum AnalysisTargetTurn {
-  ALL = "all", // 両者
-  BLACK = "black", // 先手の指し手のみ
-  WHITE = "white", // 後手の指し手のみ
+  ALL = "all", // 全ての局面
+  BLACK = "black", // 先手番の局面のみ
+  WHITE = "white", // 後手番の局面のみ
 }
 
 type StartCriteria = {
