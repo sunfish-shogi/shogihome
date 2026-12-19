@@ -164,6 +164,8 @@ function getMessageAttachmentsByGameResults(
   return [{ type: "list", items }];
 }
 
+const remoteRecordAutoUpdateIntervalMs = 10 * 1000;
+
 class Store {
   private recordManager = new RecordManager(loadRecordForWebApp());
   private _appState = AppState.NORMAL;
@@ -197,6 +199,9 @@ class Store {
   private researchManager = new ResearchManager();
   private _reactive: UnwrapNestedRefs<Store>;
   private garbledNotified = false;
+  private remoteRecordAutoUpdateTimer?: ReturnType<typeof setInterval>;
+  private remoteRecordAutoUpdateInProgress = false;
+  private _remoteRecordAutoUpdate = false;
   private onChangePositionHandlers: ChangePositionHandler[] = [];
   private onUpdateRecordTreeHandlers: UpdateTreeHandler[] = [];
   private onUpdateCustomDataHandlers: UpdateCustomDataHandler[] = [];
@@ -1775,11 +1780,69 @@ class Store {
   }
 
   loadRemoteRecordFile(url?: string) {
+    if (url) {
+      this.stopRemoteRecordAutoUpdate();
+    }
     useBusyState().retain();
     this.recordManager
       .importRecordFromRemoteURL(url)
       .catch((e) => useErrorStore().add(e))
       .finally(() => useBusyState().release());
+  }
+
+  get remoteRecordAutoUpdate(): boolean {
+    return this._remoteRecordAutoUpdate;
+  }
+
+  set remoteRecordAutoUpdate(enabled: boolean) {
+    if (enabled) {
+      this.startRemoteRecordAutoUpdate();
+    } else {
+      this.stopRemoteRecordAutoUpdate();
+    }
+  }
+
+  private startRemoteRecordAutoUpdate(): void {
+    if (this.remoteRecordAutoUpdateTimer || !this.remoteRecordFileURL) {
+      return;
+    }
+    this._remoteRecordAutoUpdate = true;
+    this.remoteRecordAutoUpdateTimer = setInterval(() => {
+      this.autoUpdateRemoteRecordFile();
+    }, remoteRecordAutoUpdateIntervalMs);
+  }
+
+  private stopRemoteRecordAutoUpdate(): void {
+    if (this.remoteRecordAutoUpdateTimer) {
+      clearInterval(this.remoteRecordAutoUpdateTimer);
+      this.remoteRecordAutoUpdateTimer = undefined;
+    }
+    this._remoteRecordAutoUpdate = false;
+  }
+
+  private autoUpdateRemoteRecordFile(): void {
+    if (!this.remoteRecordFileURL) {
+      // 別の棋譜が読み込まれた場合は自動更新を終了する。
+      this.stopRemoteRecordAutoUpdate();
+      return;
+    }
+    if (
+      this.remoteRecordAutoUpdateInProgress ||
+      this.appState !== AppState.NORMAL ||
+      useBusyState().isBusy
+    ) {
+      return;
+    }
+    this.remoteRecordAutoUpdateInProgress = true;
+    this.recordManager
+      .importRecordFromRemoteURL()
+      .catch((e) => {
+        this.stopRemoteRecordAutoUpdate();
+        useErrorStore().add(e);
+      })
+      .finally(() => {
+        this.remoteRecordAutoUpdateInProgress = false;
+      });
   }
 
   showJishogiPoints(): void {

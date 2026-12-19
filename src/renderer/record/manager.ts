@@ -338,9 +338,14 @@ export class RecordManager {
       this._sourceURL = url;
       return;
     }
+    // 最終手を選択していた場合は、マージ後も最終手へ移動する。
+    const wasLastMove = !this._record.current.next;
     const error = this.mergeRecord(recordOrError);
     if (error) {
       throw error;
+    }
+    if (wasLastMove) {
+      this._record.goto(Number.MAX_SAFE_INTEGER);
     }
   }
 

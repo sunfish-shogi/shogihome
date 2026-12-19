@@ -39,8 +39,9 @@
         </template>
       </RecordView>
     </div>
-    <div v-if="store.remoteRecordFileURL">
-      <button class="wide" @click="store.loadRemoteRecordFile()">{{ t.fetchLatestData }}</button>
+    <div v-if="store.remoteRecordFileURL" class="row remote-record-control">
+      <button class="fetch" @click="store.loadRemoteRecordFile()">{{ t.fetchLatestData }}</button>
+      <ToggleButton v-model:value="store.remoteRecordAutoUpdate" :label="t.automaticUpdate" />
     </div>
     <DuplicatePositionsDialog
       v-if="store.appState === AppState.NORMAL && duplicatePositionsDialog"
@@ -72,6 +73,7 @@ import { useBookStore } from "@/renderer/store/book";
 import { getRecordShortcutKeys } from "@/renderer/view/primitive/board/shortcut";
 import DuplicatePositionsDialog from "@/renderer/view/dialog/DuplicatePositionsDialog.vue";
 import { ImmutableNode } from "tsshogi";
+import ToggleButton from "@/renderer/view/primitive/ToggleButton.vue";
 
 defineProps({
   showElapsedTime: {
@@ -164,7 +166,12 @@ const onToggleBranchTree = (enabled: boolean) => {
   width: 100%;
   min-height: 0;
 }
-button.wide {
-  width: 100%;
+.remote-record-control {
+  align-items: center;
+}
+.remote-record-control > button.fetch {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-right: 5px;
 }
 </style>

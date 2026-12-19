@@ -455,6 +455,46 @@ describe("record/manager", () => {
     expect(recordManager.positionCounts.size).toBe(6);
   });
 
+  describe("importRecordFromRemoteURL", () => {
+    const url = "https://example.com/record.kif";
+    const kif2 = ["手合割：平手", "   1 ７六歩(77)", "   2 ３四歩(33)", ""].join("\n");
+    const kif4 = [
+      "手合割：平手",
+      "   1 ７六歩(77)",
+      "   2 ３四歩(33)",
+      "   3 ２六歩(27)",
+      "   4 ８四歩(83)",
+      "",
+    ].join("\n");
+
+    it("moveToLastMoveIfSelected", async () => {
+      const load = vi.spyOn(api, "loadRemoteTextFile");
+      load.mockResolvedValueOnce(kif2);
+      const recordManager = new RecordManager();
+      await recordManager.importRecordFromRemoteURL(url);
+      expect(recordManager.sourceURL).toBe(url);
+      recordManager.changePly(Number.MAX_SAFE_INTEGER);
+      expect(recordManager.record.current.ply).toBe(2);
+      load.mockResolvedValueOnce(kif4);
+      await recordManager.importRecordFromRemoteURL();
+      expect(load).toHaveBeenLastCalledWith(url);
+      expect(recordManager.record.moves).toHaveLength(5);
+      expect(recordManager.record.current.ply).toBe(4);
+    });
+
+    it("keepPositionIfNotLastMove", async () => {
+      const load = vi.spyOn(api, "loadRemoteTextFile");
+      load.mockResolvedValueOnce(kif2);
+      const recordManager = new RecordManager();
+      await recordManager.importRecordFromRemoteURL(url);
+      recordManager.changePly(1);
+      load.mockResolvedValueOnce(kif4);
+      await recordManager.importRecordFromRemoteURL();
+      expect(recordManager.record.moves).toHaveLength(5);
+      expect(recordManager.record.current.ply).toBe(1);
+    });
+  });
+
   it("positionCounts", () => {
     const recordManager = new RecordManager();
     recordManager.importRecord(`手合割：平手
