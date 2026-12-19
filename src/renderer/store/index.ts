@@ -1835,7 +1835,13 @@ class Store {
     }
     this.remoteRecordAutoUpdateInProgress = true;
     this.recordManager
-      .importRecordFromRemoteURL()
+      .importRecordFromRemoteURL(undefined, {
+        // 取得中に更新が認められない状態へ変わった場合は結果を破棄する。
+        canApply: () =>
+          this.remoteRecordAutoUpdate &&
+          this.appState === AppState.NORMAL &&
+          !useBusyState().isBusy,
+      })
       .catch((e) => {
         this.stopRemoteRecordAutoUpdate();
         useErrorStore().add(e);

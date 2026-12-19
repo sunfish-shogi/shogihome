@@ -493,6 +493,35 @@ describe("record/manager", () => {
       expect(recordManager.record.moves).toHaveLength(5);
       expect(recordManager.record.current.ply).toBe(1);
     });
+
+    it("discardIfRecordReplacedDuringFetch", async () => {
+      const load = vi.spyOn(api, "loadRemoteTextFile");
+      load.mockResolvedValueOnce(kif2);
+      const recordManager = new RecordManager();
+      await recordManager.importRecordFromRemoteURL(url);
+      let resolve!: (data: string) => void;
+      load.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+      const promise = recordManager.importRecordFromRemoteURL();
+      // 取得中に別の棋譜 (同じ開始局面) を開く。
+      expect(recordManager.importRecord(kif2, { type: RecordFormatType.KIF })).toBeUndefined();
+      resolve(kif4);
+      await expect(promise).resolves.toBe(false);
+      expect(recordManager.sourceURL).toBeUndefined();
+      expect(recordManager.record.moves).toHaveLength(3);
+    });
+
+    it("discardIfCannotApply", async () => {
+      const load = vi.spyOn(api, "loadRemoteTextFile");
+      load.mockResolvedValueOnce(kif2);
+      const recordManager = new RecordManager();
+      await recordManager.importRecordFromRemoteURL(url);
+      load.mockResolvedValueOnce(kif4);
+      await expect(
+        recordManager.importRecordFromRemoteURL(undefined, { canApply: () => false }),
+      ).resolves.toBe(false);
+      expect(recordManager.sourceURL).toBe(url);
+      expect(recordManager.record.moves).toHaveLength(3);
+    });
   });
 
   it("positionCounts", () => {
