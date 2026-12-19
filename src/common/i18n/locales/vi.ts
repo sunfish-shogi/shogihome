@@ -712,6 +712,10 @@ export const vi: Texts = {
   allPlayers: "Tất cả kỳ thủ",
   blackPlayerOnly: "Chỉ Tiên",
   whitePlayerOnly: "Chỉ Hậu",
+  blackTurnOnly: "先手番のみ", // TODO: Translate
+  whiteTurnOnly: "後手番のみ", // TODO: Translate
+  moveAccuracyIsNotEvaluatedInOneSidedAnalysis:
+    "片側の手番のみを解析する場合、悪手・疑問手などの判定は行いません。", // TODO: Translate
   filterByName: "Lọc bằng tên",
   importScoreFromComment: "Nhập đánh giá từ bình luận",
   enterPartOfPlayerNameHere: "Nhập một phần tên kỳ thủ",

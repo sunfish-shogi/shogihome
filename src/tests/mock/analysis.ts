@@ -1,4 +1,4 @@
-import { AnalysisSettings } from "@/common/settings/analysis.js";
+import { AnalysisSettings, AnalysisTargetTurn } from "@/common/settings/analysis.js";
 import { CommentBehavior } from "@/common/settings/comment.js";
 import { USIEngine } from "@/common/settings/usi.js";
 
@@ -27,5 +27,6 @@ export const analysisSettings: AnalysisSettings = {
     maxSeconds: 1,
   },
   descending: false,
+  targetTurn: AnalysisTargetTurn.ALL,
   commentBehavior: CommentBehavior.APPEND,
 };

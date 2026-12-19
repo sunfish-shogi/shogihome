@@ -697,6 +697,10 @@ export const en: Texts = {
   allPlayers: "All Players",
   blackPlayerOnly: "Black Player Only",
   whitePlayerOnly: "White Player Only",
+  blackTurnOnly: "Black Moves Only",
+  whiteTurnOnly: "White Moves Only",
+  moveAccuracyIsNotEvaluatedInOneSidedAnalysis:
+    "Move accuracy (blunder, mistake, etc.) is not evaluated when analyzing only one side's moves.",
   filterByName: "Filter by Name",
   importScoreFromComment: "Import scores from comments",
   enterPartOfPlayerNameHere: "Enter part of player name here",

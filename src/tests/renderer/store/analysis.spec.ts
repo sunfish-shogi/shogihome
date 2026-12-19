@@ -5,6 +5,7 @@ import { USIPlayer } from "@/renderer/players/usi.js";
 import { MockedClass } from "vitest";
 import { CommentBehavior } from "@/common/settings/comment.js";
 import { RecordCustomData } from "@/common/record/types.js";
+import { AnalysisTargetTurn } from "@/common/settings/analysis.js";
 
 vi.mock("@/renderer/players/usi.js");
 
@@ -20,6 +21,21 @@ function startResearchUSIs(): string[] {
 function lastStartResearchUSI(): string {
   const calls = mockUSIPlayer.prototype.startResearch.mock.calls;
   return calls[calls.length - 1][1];
+}
+
+// 探索が開始されるたびに評価値 (10, 20, 30, ...) を返し、解析が終了するまでタイマーを進める。
+function runAnalysis(manager: AnalysisManager): void {
+  let score = 0;
+  for (let count = 0; ;) {
+    vi.runOnlyPendingTimers();
+    const calls = mockUSIPlayer.prototype.startResearch.mock.calls.length;
+    if (calls === count) {
+      break;
+    }
+    count = calls;
+    score += 10;
+    manager.updateSearchInfo({ usi: lastStartResearchUSI(), score });
+  }
 }
 
 describe("store/analysis", () => {
@@ -496,6 +512,116 @@ describe("store/analysis", () => {
       "互角\n#評価値=10\n#エンジン=my usi engine\n",
     );
     recordManager.changePly(6);
+    expect(recordManager.record.current.comment).toBe("");
+  });
+
+  it("black-turn-only", async () => {
+    mockUSIPlayer.prototype.launch.mockResolvedValue();
+    mockUSIPlayer.prototype.startResearch.mockResolvedValue();
+    mockUSIPlayer.prototype.close.mockResolvedValue();
+    const recordManager = new RecordManager();
+    recordManager.importRecord(
+      "position sfen lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1 moves 7g7f 3c3d 2g2f 8c8d resign",
+    );
+    const onFinish = vi.fn();
+    const onError = vi.fn();
+    const manager = new AnalysisManager(recordManager).on("finish", onFinish).on("error", onError);
+    await manager.start({
+      ...baseAnalysisSettings,
+      targetTurn: AnalysisTargetTurn.BLACK,
+    });
+    runAnalysis(manager);
+    expect(onFinish).toBeCalledTimes(1);
+    expect(onError).not.toBeCalled();
+    expect(mockUSIPlayer.prototype.close).toBeCalledTimes(1);
+    // 先手の指し手の直後の局面のみを探索する。
+    expect(startResearchUSIs()).toEqual([
+      "position startpos moves 7g7f",
+      "position startpos moves 7g7f 3c3d 2g2f",
+    ]);
+    recordManager.changePly(0);
+    expect(recordManager.record.current.comment).toBe("");
+    recordManager.changePly(1);
+    expect(recordManager.record.current.comment).toBe(
+      "互角\n#評価値=10\n#エンジン=my usi engine\n",
+    );
+    recordManager.changePly(2);
+    expect(recordManager.record.current.comment).toBe("");
+    recordManager.changePly(3);
+    expect(recordManager.record.current.comment).toBe(
+      "互角\n#評価値=20\n#エンジン=my usi engine\n",
+    );
+    recordManager.changePly(4);
+    expect(recordManager.record.current.comment).toBe("");
+    recordManager.changePly(5);
+    expect(recordManager.record.current.comment).toBe("");
+  });
+
+  it("white-turn-only-with-limits", async () => {
+    mockUSIPlayer.prototype.launch.mockResolvedValue();
+    mockUSIPlayer.prototype.startResearch.mockResolvedValue();
+    mockUSIPlayer.prototype.close.mockResolvedValue();
+    const recordManager = new RecordManager();
+    recordManager.importRecord(
+      "position sfen lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1 moves 7g7f 3c3d 2g2f 8c8d 2f2e 8d8e 2e2d",
+    );
+    const onFinish = vi.fn();
+    const onError = vi.fn();
+    const manager = new AnalysisManager(recordManager).on("finish", onFinish).on("error", onError);
+    await manager.start({
+      ...baseAnalysisSettings,
+      startCriteria: { enableNumber: true, number: 3 },
+      endCriteria: { enableNumber: true, number: 6 },
+      targetTurn: AnalysisTargetTurn.WHITE,
+    });
+    runAnalysis(manager);
+    expect(onFinish).toBeCalledTimes(1);
+    expect(onError).not.toBeCalled();
+    // 開始手数より前の後手の指し手 (2 手目) は解析しない。
+    expect(startResearchUSIs()).toEqual([
+      "position startpos moves 7g7f 3c3d 2g2f 8c8d",
+      "position startpos moves 7g7f 3c3d 2g2f 8c8d 2f2e 8d8e",
+    ]);
+    for (const ply of [0, 1, 2, 3, 5, 7]) {
+      recordManager.changePly(ply);
+      expect(recordManager.record.current.comment).toBe("");
+    }
+    recordManager.changePly(4);
+    expect(recordManager.record.current.comment).toContain("#評価値=10");
+    recordManager.changePly(6);
+    expect(recordManager.record.current.comment).toContain("#評価値=20");
+  });
+
+  it("white-turn-only-descending", async () => {
+    mockUSIPlayer.prototype.launch.mockResolvedValue();
+    mockUSIPlayer.prototype.startResearch.mockResolvedValue();
+    mockUSIPlayer.prototype.close.mockResolvedValue();
+    const recordManager = new RecordManager();
+    recordManager.importRecord(
+      "position sfen lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1 moves 7g7f 3c3d 2g2f 8c8d 2f2e 8d8e 2e2d",
+    );
+    const onFinish = vi.fn();
+    const onError = vi.fn();
+    const manager = new AnalysisManager(recordManager).on("finish", onFinish).on("error", onError);
+    await manager.start({
+      ...baseAnalysisSettings,
+      startCriteria: { enableNumber: true, number: 3 },
+      endCriteria: { enableNumber: false, number: 0 },
+      descending: true,
+      targetTurn: AnalysisTargetTurn.WHITE,
+    });
+    runAnalysis(manager);
+    expect(onFinish).toBeCalledTimes(1);
+    expect(onError).not.toBeCalled();
+    expect(startResearchUSIs()).toEqual([
+      "position startpos moves 7g7f 3c3d 2g2f 8c8d 2f2e 8d8e",
+      "position startpos moves 7g7f 3c3d 2g2f 8c8d",
+    ]);
+    recordManager.changePly(6);
+    expect(recordManager.record.current.comment).toContain("#評価値=10");
+    recordManager.changePly(4);
+    expect(recordManager.record.current.comment).toContain("#評価値=20");
+    recordManager.changePly(2);
     expect(recordManager.record.current.comment).toBe("");
   });
 

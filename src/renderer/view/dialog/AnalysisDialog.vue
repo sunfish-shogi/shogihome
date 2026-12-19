@@ -69,6 +69,13 @@
             :disabled="!settings.startCriteria.enableNumber"
           />
           <div class="form-item-small-label">{{ t.plySuffix }}{{ t.fromSuffix }}</div>
+          <button
+            v-show="target === 'record'"
+            class="thin current-position"
+            @click="setStartToCurrentPosition"
+          >
+            {{ t.currentPosition }}
+          </button>
         </div>
         <div class="form-item">
           <ToggleButton v-model:value="settings.endCriteria.enableNumber" />
@@ -88,6 +95,19 @@
         </div>
         <div class="form-item">
           <ToggleButton v-model:value="settings.descending" :label="t.descending" />
+        </div>
+        <div class="form-item">
+          <HorizontalSelector
+            v-model:value="settings.targetTurn"
+            :items="[
+              { value: AnalysisTargetTurn.ALL, label: t.all },
+              { value: AnalysisTargetTurn.BLACK, label: t.blackTurnOnly },
+              { value: AnalysisTargetTurn.WHITE, label: t.whiteTurnOnly },
+            ]"
+          />
+        </div>
+        <div v-show="settings.targetTurn !== AnalysisTargetTurn.ALL" class="form-item">
+          <div class="note">{{ t.moveAccuracyIsNotEvaluatedInOneSidedAnalysis }}</div>
         </div>
       </div>
       <div class="form-group">
@@ -136,7 +156,11 @@
 import { t } from "@/common/i18n";
 import api, { isNative } from "@/renderer/ipc/api";
 import { RecordFileFormat } from "@/common/file/record";
-import { defaultAnalysisSettings, validateAnalysisSettings } from "@/common/settings/analysis";
+import {
+  AnalysisTargetTurn,
+  defaultAnalysisSettings,
+  validateAnalysisSettings,
+} from "@/common/settings/analysis";
 import {
   defaultBatchAnalysisSettings,
   validateBatchAnalysisSettings,
@@ -225,6 +249,12 @@ const selectSourceDirectory = async () => {
   }
 };
 
+const setStartToCurrentPosition = () => {
+  // 現在の局面に至る指し手から解析する。(開始局面の場合は 1 手目から)
+  settings.value.startCriteria.enableNumber = true;
+  settings.value.startCriteria.number = Math.max(store.record.current.ply, 1);
+};
+
 const openDirectory = (path: string) => {
   api.openExplorer(path);
 };
@@ -302,6 +332,9 @@ input.small {
 }
 .formats .toggle {
   margin-right: 10px;
+}
+button.current-position {
+  margin-left: 5px;
 }
 button.open-dir {
   margin-left: 5px;

@@ -697,6 +697,10 @@ export const ja: Texts = {
   allPlayers: "全ての対局者",
   blackPlayerOnly: "先手のみ",
   whitePlayerOnly: "後手のみ",
+  blackTurnOnly: "先手番のみ",
+  whiteTurnOnly: "後手番のみ",
+  moveAccuracyIsNotEvaluatedInOneSidedAnalysis:
+    "片側の手番のみを解析する場合、悪手・疑問手などの判定は行いません。",
   filterByName: "名前でフィルタ",
   importScoreFromComment: "コメントから評価値を取り込む",
   enterPartOfPlayerNameHere: "ここに対局者名の一部を入力",

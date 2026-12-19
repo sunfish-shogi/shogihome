@@ -1,6 +1,13 @@
 import { CommentBehavior } from "./comment.js";
 import { USIEngine } from "./usi.js";
 
+// 解析対象とする指し手の手番
+export enum AnalysisTargetTurn {
+  ALL = "all", // 両者
+  BLACK = "black", // 先手の指し手のみ
+  WHITE = "white", // 後手の指し手のみ
+}
+
 type StartCriteria = {
   enableNumber: boolean;
   number: number;
@@ -41,6 +48,7 @@ export type AnalysisSettings = {
   endCriteria: EndCriteria;
   perMoveCriteria: PerMoveCriteria;
   descending: boolean;
+  targetTurn: AnalysisTargetTurn;
   commentBehavior: CommentBehavior;
 };
 
@@ -50,14 +58,19 @@ export function defaultAnalysisSettings(): AnalysisSettings {
     endCriteria: defaultEndCriteria(),
     perMoveCriteria: defaultPerMoveCriteria(),
     descending: false,
+    targetTurn: AnalysisTargetTurn.ALL,
     commentBehavior: CommentBehavior.INSERT,
   };
 }
 
 export function normalizeAnalysisSettings(settings: AnalysisSettings): AnalysisSettings {
+  const targetTurn = Object.values(AnalysisTargetTurn).includes(settings.targetTurn)
+    ? settings.targetTurn
+    : AnalysisTargetTurn.ALL;
   return {
     ...defaultAnalysisSettings(),
     ...settings,
+    targetTurn,
     startCriteria: {
       ...defaultStartCriteria(),
       ...settings.startCriteria,

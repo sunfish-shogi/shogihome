@@ -684,6 +684,9 @@ export type Texts = {
   allPlayers: string;
   blackPlayerOnly: string;
   whitePlayerOnly: string;
+  blackTurnOnly: string;
+  whiteTurnOnly: string;
+  moveAccuracyIsNotEvaluatedInOneSidedAnalysis: string;
   filterByName: string;
   importScoreFromComment: string;
   enterPartOfPlayerNameHere: string;
