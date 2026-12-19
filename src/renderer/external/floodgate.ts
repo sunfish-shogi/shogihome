@@ -1,13 +1,21 @@
-import { floodgateBaseURL } from "@/common/links/floodgate";
 import { floodgateResourcesURL } from "@/common/links/github";
 import api from "@/renderer/ipc/api";
-import { Color } from "tsshogi";
-import YAML from "yaml";
 
+/**
+ * ShogiHome の github.io に置かれた Floodgate のリソース定義。
+ * Floodgate へのリクエスト先はすべてこのファイルを経由して決定するため、
+ * github.io 側を書き換えることで旧バージョンを含めていつでもリクエストを停止したり URL を変更したりできる。
+ *
+ * トップレベルの playingGameList / gameHistory / players は旧形式の対局リストを読むバージョン向けで、
+ * 現在は空のファイルを指している。
+ */
 type FloodgateResources = {
-  playingGameList?: string;
-  gameHistory?: string;
-  players?: string;
+  v2?: {
+    /** 対局中の棋譜の一覧 (playing.txt) の URL */
+    playingGameList?: string;
+    /** playing.txt に記載された棋譜の相対パスの基準となる URL */
+    recordBaseURL?: string;
+  };
 };
 
 let floodgateResources: FloodgateResources | undefined;
@@ -19,21 +27,10 @@ export type Game = {
   url: string;
   blackName: string;
   whiteName: string;
-  playing: boolean;
-  winner?: Color;
+  ply: number;
 };
 
-export type GameQuery = {
-  playerName?: string;
-  begin?: number;
-};
-
-export type Player = {
-  name: string;
-  rate: number;
-};
-
-export async function fetchFloodgateResources(): Promise<FloodgateResources> {
+async function fetchFloodgateResources(): Promise<FloodgateResources> {
   if (floodgateResources) {
     return floodgateResources;
   }
@@ -42,139 +39,80 @@ export async function fetchFloodgateResources(): Promise<FloodgateResources> {
   return floodgateResources;
 }
 
-export async function listLatestGames(): Promise<Game[]> {
-  const playing = await listPlayingGames();
-  const endedGames = await listEndedGames();
-  return [...playing, ...endedGames];
-}
-
+// wdoor+<rule>+<black>+<white>+<YYYYMMDDhhmmss>
 const gameIDRegex =
-  /^wdoor\+floodgate-([^+/]+)\+[^+/]+\+[^+/]+\+([0-9]{4})([0-9]{2})([0-9]{2})([0-9]{2})([0-9]{2})([0-9]{2})$/;
+  /^wdoor\+([^+/]+)\+([^+/]+)\+([^+/]+)\+([0-9]{4})([0-9]{2})([0-9]{2})([0-9]{2})([0-9]{2})([0-9]{2})$/;
 
-function parseGameID(gameID: string): { rule: string; dateTime: Date } | undefined {
-  const match = gameIDRegex.exec(gameID);
+function parseLine(line: string, baseURL: string): Game | undefined {
+  const columns = line.trim().split(/\s+/);
+  if (columns.length < 2) {
+    return;
+  }
+  const [path, plyText] = columns;
+  if (!/^[0-9]+$/.test(plyText)) {
+    return;
+  }
+  const filename = path.split("/").pop() || "";
+  if (!filename.endsWith(".csa")) {
+    return;
+  }
+  const id = filename.slice(0, -4);
+  const match = gameIDRegex.exec(id);
   if (!match) {
     return;
   }
-  const rule = match[1];
-  const year = match[2];
-  const month = match[3];
-  const day = match[4];
-  const hour = match[5];
-  const minute = match[6];
-  const second = match[7];
+  const [, rule, blackName, whiteName, year, month, day, hour, minute, second] = match;
   const dateTime = new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}+09:00`);
-  return { rule, dateTime };
-}
-
-function getCSAFileURL(gameID: string): string | undefined {
-  const match = gameIDRegex.exec(gameID);
-  if (!match) {
+  if (isNaN(dateTime.getTime())) {
     return;
   }
-  const year = match[2];
-  const month = match[3];
-  const day = match[4];
-  return `${floodgateBaseURL}/shogi/LATEST/${year}/${month}/${day}/${gameID}.csa`;
+  let url: URL;
+  try {
+    url = new URL(path, baseURL);
+  } catch {
+    return;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return;
+  }
+  return {
+    id,
+    dateTime,
+    rule,
+    url: url.toString(),
+    blackName,
+    whiteName,
+    ply: Number(plyText),
+  };
 }
 
-async function listPlayingGames(): Promise<Game[]> {
-  const resources = await fetchFloodgateResources();
-  if (!resources.playingGameList) {
-    return [];
-  }
-  const text = await api.loadRemoteTextFile(resources.playingGameList);
-  const lines = text.split("\n");
+/**
+ * playing.txt の内容を解析して対局中の棋譜の一覧を返す。
+ * 新しい対局が先頭になるように並べ替える。
+ */
+export function parsePlayingGameList(text: string, baseURL: string): Game[] {
   const games: Game[] = [];
-  for (const line of lines) {
-    const [filename, blackName, whiteName] = line.split(/\s+/);
-    if (!filename || !blackName || !whiteName) {
-      continue;
-    }
-    if (!filename.endsWith(".csa")) {
-      continue;
-    }
-    const id = filename.slice(0, -4);
-    const gameInfo = parseGameID(id);
-    if (!gameInfo) {
-      continue;
-    }
-    const url = getCSAFileURL(id);
-    if (!url) {
-      continue;
-    }
-    games.push({
-      id,
-      dateTime: gameInfo.dateTime,
-      rule: gameInfo.rule,
-      url,
-      blackName,
-      whiteName,
-      playing: true,
-    });
-  }
-  games.sort((a, b) => b.dateTime.getTime() - a.dateTime.getTime());
-  return games;
-}
-
-async function listEndedGames(): Promise<Game[]> {
-  const resources = await fetchFloodgateResources();
-  if (!resources.gameHistory) {
-    return [];
-  }
-  const yaml = await api.loadRemoteTextFile(resources.gameHistory);
-  const list = YAML.parse(yaml);
-  if (!Array.isArray(list)) {
-    return [];
-  }
-  const games: Game[] = [];
-  for (const entry of list) {
-    const id = String(entry[":game_id"] || "");
-    const gameInfo = parseGameID(id);
-    const rule = gameInfo?.rule;
-    const url = getCSAFileURL(id);
-    const dateTime = gameInfo?.dateTime;
-    const blackFullName = String(entry[":black"] || "");
-    const whiteFullName = String(entry[":white"] || "");
-    const blackName = blackFullName.split("+")[0];
-    const whiteName = whiteFullName.split("+")[0];
-    const winner =
-      entry[":winner"] === ""
-        ? undefined
-        : entry[":winner"] === blackFullName
-          ? Color.BLACK
-          : Color.WHITE;
-    if (id && rule && dateTime && url && blackName && whiteName) {
-      games.push({
-        id,
-        dateTime,
-        rule,
-        url,
-        blackName,
-        whiteName,
-        playing: false,
-        winner,
-      });
+  for (const line of text.split(/\r?\n/)) {
+    const game = parseLine(line, baseURL);
+    if (game) {
+      games.push(game);
     }
   }
   games.sort((a, b) => b.dateTime.getTime() - a.dateTime.getTime());
   return games;
 }
 
-export async function listPlayers(): Promise<Player[]> {
+/**
+ * 対局中の棋譜の一覧を取得する。
+ * 個々の棋譜ファイルにはアクセスせず、playing.txt から得られる情報のみを使用する。
+ */
+export async function listPlayingGames(): Promise<Game[]> {
   const resources = await fetchFloodgateResources();
-  if (!resources.players) {
+  const playingGameList = resources.v2?.playingGameList;
+  const recordBaseURL = resources.v2?.recordBaseURL;
+  if (!playingGameList || !recordBaseURL) {
     return [];
   }
-  const text = await api.loadRemoteTextFile(resources.players);
-  const lines = text.split("\n");
-  const players: Player[] = [];
-  for (const line of lines) {
-    const [name, rate] = line.split(/\s+/);
-    if (!name || !rate) {
-      continue;
-    }
-    players.push({ name, rate: parseInt(rate) });
-  }
-  return players;
+  const text = await api.loadRemoteTextFile(playingGameList);
+  return parsePlayingGameList(text, recordBaseURL);
 }

@@ -21,43 +21,19 @@
       <div class="note">{{ t.redirectNotSupported }}</div>
     </div>
     <!-- Floodgate -->
-    <!--
     <div v-show="tab === Tab.Floodgate" class="header row align-center">
       <div class="filter row align-center">
         <div class="player-name-filter row align-center">
           <input v-model.trim="floodgatePlayerName" :placeholder="t.playerName" />
           <button @click="floodgatePlayerName = ''">&#x2715;</button>
         </div>
-        <div class="min-rate-filter row align-center">
-          <span>{{ t.minRate }}</span>
-          <input v-model.number="floodgateMinRate" type="number" />
-          <button @click="floodgateMinRate = 0">&#x2715;</button>
-        </div>
-        <HorizontalSelector
-          v-model:value="floodgateWinner"
-          :items="[
-            { label: t.all, value: 'all' },
-            { label: t.blackWin, value: Color.BLACK },
-            { label: t.whiteWin, value: Color.WHITE },
-            { label: t.others, value: 'other' },
-          ]"
-          :height="25"
-        />
       </div>
       <button class="reload" @click="updateFloodgateGameList()">{{ t.reload }}</button>
     </div>
-    -->
-    <div v-show="tab === Tab.Floodgate" class="form-group warning">
-      <div class="note">
-        Floodgate の仕様変更により外部ビューアー向けの対局リストが廃止されました。
-        アップデートがある場合は ShogiHome のリリースノートでお知らせします。 Due to a specification
-        change in Floodgate, the game list for external viewers has been discontinued. If there are
-        any updates, they will be announced in the ShogiHome release notes.
-      </div>
-      <!--
+    <div v-show="tab === Tab.Floodgate" class="form-group game-list">
       <div v-for="(game, index) in filteredFloodgateGames" :key="game.id">
         <hr v-if="index !== 0" />
-        <div class="game-list-entry row" :class="{ playing: game.playing }">
+        <div class="game-list-entry row">
           <div class="game-label column space-evenly">
             <div class="game-header">
               <span>
@@ -65,36 +41,20 @@
               </span>
               <span
                 class="player-name link"
-                :class="{
-                  bold:
-                    floodgatePlayerName &&
-                    game.blackName.toLowerCase().includes(floodgatePlayerName.toLowerCase()),
-                }"
+                :class="{ bold: isFloodgatePlayerNameMatched(game.blackName) }"
                 @click="floodgatePlayerName = game.blackName"
               >
                 {{ game.blackName }}
-                <span v-if="floodgatePlayerRateMap?.get(game.blackName)">
-                  ({{ floodgatePlayerRateMap.get(game.blackName) }})
-                </span>
               </span>
               <span> vs </span>
               <span
                 class="player-name link"
-                :class="{
-                  bold:
-                    floodgatePlayerName &&
-                    game.whiteName.toLowerCase().includes(floodgatePlayerName.toLowerCase()),
-                }"
+                :class="{ bold: isFloodgatePlayerNameMatched(game.whiteName) }"
                 @click="floodgatePlayerName = game.whiteName"
               >
                 {{ game.whiteName }}
-                <span v-if="floodgatePlayerRateMap?.get(game.whiteName)">
-                  ({{ floodgatePlayerRateMap.get(game.whiteName) }})
-                </span>
               </span>
-              <span v-if="game.winner" class="link" @click="floodgateWinner = game.winner">{{
-                game.winner === Color.BLACK ? t.blackWin : t.whiteWin
-              }}</span>
+              <span>{{ t.plyPrefix }}{{ game.ply }}{{ t.plySuffix }}</span>
             </div>
             <div class="game-info">
               <span>{{ getDateTimeString(game.dateTime) }}</span>
@@ -106,7 +66,6 @@
           </div>
         </div>
       </div>
-      -->
     </div>
     <!-- WCSC -->
     <div v-show="tab === Tab.WCSC" class="header row align-center">
@@ -159,19 +118,19 @@
 <script lang="ts">
 enum Tab {
   URL = "url",
-  Floodgate = "floodgate", // Deprecated
+  Floodgate = "floodgate",
   WCSC = "wcsc",
 }
 const localStorageLastTabKey = "LoadRemoteFileDialog.lastTab";
 const localStorageLastURLKey = "LoadRemoteFileDialog.lastURL";
-//const localStorageLastFloodgatePlayerNameKey = "LoadRemoteFileDialog.lastFloodgatePlayerName";
-//const localStorageLastFloodgateMinRateKey = "LoadRemoteFileDialog.lastFloodgateMinRate";
+const localStorageLastFloodgatePlayerNameKey = "LoadRemoteFileDialog.lastFloodgatePlayerName";
 const localStorageLastWCSCEditionKey = "LoadRemoteFileDialog.lastWCSCEdition";
 const localStorageLastWCSCSearchWordKey = "LoadRemoteFileDialog.lastWCSCSearchWord";
 </script>
 
 <script setup lang="ts">
 import { t } from "@/common/i18n";
+import dayjs from "dayjs";
 import { computed, onMounted, ref, watch } from "vue";
 import { useStore } from "@/renderer/store";
 import api, { isNative } from "@/renderer/ipc/api";
@@ -183,63 +142,54 @@ import {
   listEditions as listWCSCEditions,
   listGames as listWCSCGames,
 } from "@/renderer/external/wcsc";
+import {
+  Game as FloodgateGame,
+  listPlayingGames as listFloodgatePlayingGames,
+} from "@/renderer/external/floodgate";
+import { useAppSettings } from "@/renderer/store/settings";
+import { getDateTimeString } from "@/common/helpers/datetime";
 import DialogFrame from "./DialogFrame.vue";
 import HorizontalSelector from "@/renderer/view/primitive/HorizontalSelector.vue";
 import { floodgateTopURL } from "@/common/links/floodgate";
 import { csaTopURL } from "@/common/links/csa";
 
 const store = useStore();
+const appSettings = useAppSettings();
 const busyState = useBusyState();
 const tab = ref(Tab.URL);
 const url = ref("");
-//const floodgatePlayerName = ref("");
-//const floodgateMinRate = ref(0);
-//const floodgateWinner = ref<Color | "all" | "other">("all");
-//const floodgateGames = ref<FloodgateGame[]>([]);
-//const floodgatePlayerRateMap = ref<Map<string, number> | null>(null);
+const floodgatePlayerName = ref("");
+const floodgateGames = ref<FloodgateGame[]>([]);
 const wcscEdition = ref("");
 const wcscSearchWord = ref("");
 const wcscEditions = ref([] as WCSCEdition[]);
 const wcscGames = ref<WCSCGame[]>([]);
 
-//async function updateFloodgateGameList() {
-//  try {
-//    busyState.retain();
-//    floodgateGames.value = await listFloodgateLatestGames();
-//    if (floodgateGames.value.length > 0 && !floodgatePlayerRateMap.value) {
-//      const players = await listFloodgatePlayers();
-//      floodgatePlayerRateMap.value = new Map(players.map((player) => [player.name, player.rate]));
-//    }
-//  } catch (e) {
-//    useErrorStore().add(e);
-//  } finally {
-//    busyState.release();
-//  }
-//}
+async function updateFloodgateGameList() {
+  try {
+    busyState.retain();
+    floodgateGames.value = await listFloodgatePlayingGames();
+  } catch (e) {
+    useErrorStore().add(e);
+  } finally {
+    busyState.release();
+  }
+}
 
-//const filteredFloodgateGames = computed(() => {
-//  const name = floodgatePlayerName.value.toLowerCase();
-//  return floodgateGames.value.filter((game) => {
-//    if (
-//      name &&
-//      !game.blackName.toLowerCase().includes(name) &&
-//      !game.whiteName.toLowerCase().includes(name)
-//    ) {
-//      return false;
-//    }
-//    if (floodgateMinRate.value > 0) {
-//      const blackRate = floodgatePlayerRateMap.value?.get(game.blackName) || 0;
-//      const whiteRate = floodgatePlayerRateMap.value?.get(game.whiteName) || 0;
-//      if (blackRate < floodgateMinRate.value || whiteRate < floodgateMinRate.value) {
-//        return false;
-//      }
-//    }
-//    if (floodgateWinner.value !== "all" && floodgateWinner.value !== (game.winner || "other")) {
-//      return false;
-//    }
-//    return true;
-//  });
-//});
+function isFloodgatePlayerNameMatched(name: string): boolean {
+  const filter = floodgatePlayerName.value.toLowerCase();
+  return !!filter && name.toLowerCase().includes(filter);
+}
+
+const filteredFloodgateGames = computed(() => {
+  if (!floodgatePlayerName.value) {
+    return floodgateGames.value;
+  }
+  return floodgateGames.value.filter(
+    (game) =>
+      isFloodgatePlayerNameMatched(game.blackName) || isFloodgatePlayerNameMatched(game.whiteName),
+  );
+});
 
 async function updateWCSCGameList() {
   try {
@@ -273,10 +223,9 @@ const filteredWCSCGames = computed(() => {
 });
 
 function onUpdateTab(newTab: Tab) {
-  //if (newTab === Tab.Floodgate && floodgateGames.value.length === 0) {
-  //  updateFloodgateGameList();
-  //} else
-  if (newTab === Tab.WCSC && wcscGames.value.length === 0) {
+  if (newTab === Tab.Floodgate && floodgateGames.value.length === 0) {
+    updateFloodgateGameList();
+  } else if (newTab === Tab.WCSC && wcscGames.value.length === 0) {
     updateWCSCGameList();
   }
 }
@@ -288,8 +237,7 @@ function open(url: string) {
   }
   localStorage.setItem(localStorageLastTabKey, tab.value);
   localStorage.setItem(localStorageLastURLKey, url);
-  //localStorage.setItem(localStorageLastFloodgatePlayerNameKey, floodgatePlayerName.value);
-  //localStorage.setItem(localStorageLastFloodgateMinRateKey, String(floodgateMinRate.value));
+  localStorage.setItem(localStorageLastFloodgatePlayerNameKey, floodgatePlayerName.value);
   localStorage.setItem(localStorageLastWCSCEditionKey, wcscEdition.value);
   localStorage.setItem(localStorageLastWCSCSearchWordKey, wcscSearchWord.value);
   store.closeModalDialog();
@@ -305,16 +253,11 @@ onMounted(async () => {
   try {
     tab.value = (localStorage.getItem(localStorageLastTabKey) || tab.value) as Tab;
     url.value = localStorage.getItem(localStorageLastURLKey) || url.value;
-    //floodgatePlayerName.value =
-    //  localStorage.getItem(localStorageLastFloodgatePlayerNameKey) || floodgatePlayerName.value;
-    //floodgateMinRate.value =
-    //  Number(localStorage.getItem(localStorageLastFloodgateMinRateKey)) || floodgateMinRate.value;
+    floodgatePlayerName.value =
+      localStorage.getItem(localStorageLastFloodgatePlayerNameKey) || floodgatePlayerName.value;
     wcscEdition.value = localStorage.getItem(localStorageLastWCSCEditionKey) || wcscEdition.value;
     wcscSearchWord.value =
       localStorage.getItem(localStorageLastWCSCSearchWordKey) || wcscSearchWord.value;
-    if (tab.value === Tab.Floodgate) {
-      tab.value = Tab.URL; // Floodgate tab is deprecated
-    }
     if (!isNative()) {
       return;
     }
@@ -352,13 +295,6 @@ onMounted(async () => {
   font-size: 0.62em;
   margin: 0;
 }
-.min-rate-filter > input {
-  width: 50px;
-}
-.min-rate-filter > button {
-  font-size: 0.62em;
-  margin: 0;
-}
 button.reload {
   width: 150px;
 }
@@ -369,9 +305,6 @@ button.reload {
 }
 .game-list-entry {
   padding: 5px;
-}
-.game-list-entry.playing {
-  background-color: var(--text-bg-color-warning);
 }
 hr {
   margin: 0;

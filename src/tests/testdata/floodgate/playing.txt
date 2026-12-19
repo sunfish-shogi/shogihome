@@ -1,4 +1,11 @@
-wdoor+floodgate-300-10F+Sora_Ginko+Sd_RTX4060L+20250524163003.csa Sora_Ginko Sd_RTX4060L 84 353 348
-wdoor+floodgate-300-10F+gikou2_1c+AobaFuribisha_w2083_avg_3200p+20250524163004.csa gikou2_1c AobaFuribisha_w2083_avg_3200p 100 582 117
-wdoor+floodgate-300-10F+Frieren+UHJK+20250524163002.csa Frieren UHJK 58 187 490
-wdoor+floodgate-300-10F+m4x+K0_3950X+20250524163008.csa m4x K0_3950X 85 0 703
+./x/2026/12/19/wdoor+floodgate-300-10F+taiyo_unajyu-f+alpha_version2+20261219193009.csa 182
+./x/2026/12/19/wdoor+floodgate-300-10F+Mimizuku_book+gikou2_1c+20261219200001.csa 9
+./x/2026/12/19/wdoor+floodgate-300-10F+nandesukakore-1T+Iridium+20261219200010.csa 23
+./x/2026/12/19/wdoor+floodgate-300-10F+AobaZero_w4798_n_p800+Suisho5_750_473stb_1000k+20261219200002.csa 10
+./x/2026/12/19/wdoor+floodgate-300-10F+GUUKI_DR7+Sense+20261219200009.csa 0
+./x/2026/12/19/wdoor+floodgate-300-10F+Daen+Toride_4ef66adc+20261219200005.csa 3
+./x/2026/12/19/wdoor+floodgate-300-10F+YukashitaOu+knext+20261219200006.csa 0
+./x/2026/12/19/wdoor+floodgate-300-10F+Mimizuku_a003b+OneOH55V29+20261219200011.csa 2
+./x/2026/12/19/wdoor+floodgate-300-10F+suisho11b_raspi4_nobook+clomeprop+20261219200008.csa 0
+./x/2026/12/19/wdoor+floodgate-300-10F+sailfish2+Gokaku-v2.4-b20c512-v500+20261219200004.csa 19
+./x/2026/12/19/wdoor+floodgate-300-10F+pkhyuk_shoginn3+AKATSUKI_Hyohga+20261219200003.csa 2
