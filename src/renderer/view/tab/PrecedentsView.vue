@@ -6,7 +6,12 @@
     <div v-else-if="!recordIndexStore.hasRoots" class="list-area message column">
       <span>{{ t.noRecordDatabaseFolders }}</span>
       <div>
-        <button @click="store.showRecordIndexDialog()">{{ t.addFolder }}</button>
+        <button
+          :disabled="store.appState !== AppState.NORMAL"
+          @click="store.showRecordIndexDialog()"
+        >
+          {{ t.addFolder }}
+        </button>
       </div>
     </div>
     <template v-else>
@@ -22,7 +27,7 @@
           <span>{{ updatingLabel }}</span>
         </div>
         <div class="grow" />
-        <button @click="onManage">
+        <button :disabled="store.appState !== AppState.NORMAL" @click="onManage">
           <Icon :icon="IconType.SETTINGS" />
           <span>{{ t.settings }}</span>
         </button>
@@ -77,6 +82,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { formatMove } from "tsshogi";
 import { t } from "@/common/i18n";
 import { RectSize } from "@/common/assets/geometry.js";
+import { AppState } from "@/common/control/state.js";
 import {
   PrecedentGameResult,
   PrecedentItem,

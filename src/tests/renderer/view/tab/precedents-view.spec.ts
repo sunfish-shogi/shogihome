@@ -70,6 +70,9 @@ describe("PrecedentsView", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    // 部品を外すときに呼ばれるので、どのテストでも用意しておく
+    mockAPI.cancelPrecedentSearch.mockResolvedValue();
+    mockAPI.requestRecordIndexAutoUpdate.mockResolvedValue();
   });
 
   afterEach(() => {
@@ -78,8 +81,6 @@ describe("PrecedentsView", () => {
   });
 
   it("does not keep pages of a previous search", async () => {
-    mockAPI.cancelPrecedentSearch.mockResolvedValue();
-    mockAPI.requestRecordIndexAutoUpdate.mockResolvedValue();
     mockAPI.getRecordIndexStatus.mockResolvedValue(status(1));
     let resolveSecond: (s: PrecedentSearchSummary) => void = () => {};
     mockAPI.searchPrecedents
@@ -115,8 +116,6 @@ describe("PrecedentsView", () => {
   });
 
   it("does not show results of the previous position while waiting", async () => {
-    mockAPI.cancelPrecedentSearch.mockResolvedValue();
-    mockAPI.requestRecordIndexAutoUpdate.mockResolvedValue();
     mockAPI.getRecordIndexStatus.mockResolvedValue(status(1));
     const nextMove = (usi: string) => ({
       usi,
@@ -165,5 +164,49 @@ describe("PrecedentsView", () => {
     expect(wrapper.find(".waiting").exists()).toBe(false);
     expect(wrapper.find(".next-move").text()).toContain("３四歩");
     expect(wrapper.findAll(".list-item .black").map((e) => e.text())).toEqual(["B1", "B2"]);
+  });
+
+  it("disables the add folder button when not available", async () => {
+    mockAPI.getRecordIndexStatus.mockResolvedValue({ writable: true, roots: [] });
+    useRecordIndexStore().updateStatus({ writable: true, roots: [] });
+    const store = useStore();
+
+    const wrapper = mount(PrecedentsView, { props: { size: new RectSize(600, 300) } });
+    await flushPromises();
+    const button = wrapper.find("button");
+    expect(button.text()).toBe(t.addFolder);
+    expect(button.attributes("disabled")).toBeUndefined();
+
+    // ダイアログを開いている間は押せない
+    store.showRecordIndexDialog();
+    await flushPromises();
+    expect(button.attributes("disabled")).toBeDefined();
+
+    store.closeModalDialog();
+    await flushPromises();
+    expect(button.attributes("disabled")).toBeUndefined();
+  });
+
+  it("disables the settings button when not available", async () => {
+    mockAPI.getRecordIndexStatus.mockResolvedValue(status(1));
+    mockAPI.searchPrecedents.mockResolvedValue(summary(1));
+    mockAPI.getPrecedentPage.mockResolvedValue([item(0, "A1"), item(1, "A2")]);
+    useRecordIndexStore().updateStatus(status(1));
+    const store = useStore();
+
+    const wrapper = mount(PrecedentsView, { props: { size: new RectSize(600, 300) } });
+    await flushPromises();
+    const button = wrapper.find(".headers button");
+    expect(button.text()).toBe(t.settings);
+    expect(button.attributes("disabled")).toBeUndefined();
+
+    // ダイアログを開いている間は押せない
+    store.showRecordIndexDialog();
+    await flushPromises();
+    expect(button.attributes("disabled")).toBeDefined();
+
+    store.closeModalDialog();
+    await flushPromises();
+    expect(button.attributes("disabled")).toBeUndefined();
   });
 });
