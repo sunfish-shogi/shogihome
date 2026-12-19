@@ -508,6 +508,16 @@ describe("record/manager", () => {
       });
     });
 
+    it("gameFinished/noMoves", async () => {
+      const load = vi.spyOn(api, "loadRemoteTextFile");
+      load.mockResolvedValueOnce("手合割：平手\n");
+      const recordManager = new RecordManager();
+      await expect(recordManager.importRecordFromRemoteURL(url)).resolves.toEqual({
+        gameFinished: false,
+      });
+      expect(recordManager.record.moves).toHaveLength(1);
+    });
+
     it("gameFinished/interrupt", async () => {
       const load = vi.spyOn(api, "loadRemoteTextFile");
       load.mockResolvedValueOnce(kif4 + "   5 中断\n");
