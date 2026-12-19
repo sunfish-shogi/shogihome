@@ -704,6 +704,10 @@ export const zh_tw: Texts = {
   allPlayers: "所有對局者",
   blackPlayerOnly: "僅先手",
   whitePlayerOnly: "僅後手",
+  blackTurnOnly: "先手番のみ", // TODO: Translate
+  whiteTurnOnly: "後手番のみ", // TODO: Translate
+  moveAccuracyIsNotEvaluatedInOneSidedAnalysis:
+    "片側の手番のみを解析する場合、悪手・疑問手などの判定は行いません。", // TODO: Translate
   filterByName: "使用名稱過濾",
   importScoreFromComment: "從備註匯入評價值",
   enterPartOfPlayerNameHere: "輸入對局者名稱",

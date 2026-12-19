@@ -1,6 +1,10 @@
 import { SearchInfo } from "@/renderer/players/player.js";
 import { USIPlayer } from "@/renderer/players/usi.js";
-import { AnalysisSettings, defaultAnalysisSettings } from "@/common/settings/analysis.js";
+import {
+  AnalysisSettings,
+  AnalysisTargetTurn,
+  defaultAnalysisSettings,
+} from "@/common/settings/analysis.js";
 import { AppSettings } from "@/common/settings/app.js";
 import { USIEngine } from "@/common/settings/usi.js";
 import { Color, ImmutableNode, Move, reverseColor } from "tsshogi";
@@ -84,7 +88,7 @@ export class AnalysisManager {
       // 昇順の場合
       if (this.settings.startCriteria.enableNumber) {
         // 開始手数が指定されている場合はそれに従う。
-        return this.settings.startCriteria.number - 1;
+        return this.minPly();
       } else {
         // 開始手数が指定されていない場合は棋譜の先頭から開始する。
         return 0;
@@ -99,6 +103,44 @@ export class AnalysisManager {
         return this.recordManager.record.length;
       }
     }
+  }
+
+  // 開始手数が指定されている場合に探索する最小の手数を返す。
+  private minPly(): number {
+    // 全ての局面を解析する場合は、開始手数の指し手の悪手判定のために 1 手前の局面から探索する。
+    // 片側の手番のみを解析する場合は悪手判定を行わないため、開始手数の局面から探索する。
+    return this.isOneSided()
+      ? this.settings.startCriteria.number
+      : this.settings.startCriteria.number - 1;
+  }
+
+  // 現在の局面が開始手数・終了手数で指定された範囲内かどうかを返す。
+  private isInRange(): boolean {
+    const ply = this.recordManager.record.current.ply;
+    if (this.settings.startCriteria.enableNumber && ply < this.minPly()) {
+      return false;
+    }
+    if (this.settings.endCriteria.enableNumber && ply > this.settings.endCriteria.number) {
+      return false;
+    }
+    return true;
+  }
+
+  // 片側の手番の局面のみを解析するかどうか
+  private isOneSided(): boolean {
+    return this.settings.targetTurn !== AnalysisTargetTurn.ALL;
+  }
+
+  // 現在の局面が探索対象かどうかを返す。
+  // 片側の手番のみを解析する場合は、対象の手番が指す局面だけを探索する。
+  private isTargetPosition(): boolean {
+    if (!this.isOneSided()) {
+      return true;
+    }
+    const color = this.recordManager.record.position.color;
+    return this.settings.targetTurn === AnalysisTargetTurn.BLACK
+      ? color === Color.BLACK
+      : color === Color.WHITE;
   }
 
   close(): void {
@@ -160,7 +202,7 @@ export class AnalysisManager {
       // 終了条件を満たしている場合はここで打ち切る。
       if (
         this.settings.startCriteria.enableNumber &&
-        this.recordManager.record.current.ply < this.settings.startCriteria.number - 1
+        this.recordManager.record.current.ply < this.minPly()
       ) {
         this.finish();
         return;
@@ -182,6 +224,17 @@ export class AnalysisManager {
     if (!this.researcher) {
       this.onError(new Error("エンジンが初期化されていません。"));
       this.finish();
+      return;
+    }
+    // 解析範囲外の局面の場合は終了する。
+    // (開始手数が棋譜の手数を超えている場合など、最初の局面が範囲外になることがある。)
+    if (!this.isInRange()) {
+      this.finish();
+      return;
+    }
+    // 探索対象でない局面は探索せずに次の局面へ進む。
+    if (!this.isTargetPosition()) {
+      this.searchNextPosition();
       return;
     }
     // 探索情報をシフトする。
@@ -229,6 +282,10 @@ export class AnalysisManager {
   }
 
   private onResult(): void {
+    if (this.isOneSided()) {
+      this.onOneSidedResult();
+      return;
+    }
     if (!this.searchInfo || !this.lastSearchInfo) {
       return;
     }
@@ -277,6 +334,24 @@ export class AnalysisManager {
     if (this.settings.descending) {
       this.recordManager.changePly(orgPly);
     }
+  }
+
+  // 片側の手番のみを解析する場合の結果の書き込み。
+  // 直前の局面を探索していないため評価値の変動が分からず、悪手・疑問手などの判定は行わない。
+  private onOneSidedResult(): void {
+    if (!this.searchInfo) {
+      return;
+    }
+    const appSettings = useAppSettings();
+    this.recordManager.appendSearchComment(
+      SearchInfoSenderType.RESEARCHER,
+      appSettings.searchCommentFormat,
+      this.searchInfo,
+      this.settings.commentBehavior,
+      {
+        engineName: this.settings.usi?.name,
+      },
+    );
   }
 
   updateSearchInfo(info: SearchInfo): void {
