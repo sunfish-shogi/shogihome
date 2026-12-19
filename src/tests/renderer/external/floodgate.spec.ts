@@ -112,4 +112,41 @@ describe("Floodgate", () => {
       "https://wdoor.c.u-tokyo.ac.jp/shogi/x/playing.txt",
     );
   });
+  describe("stop switch", () => {
+    // resources.json はモジュール内でキャッシュされるので、ケースごとにモジュールを読み直す。
+    async function loadIsolatedModules() {
+      vi.resetModules();
+      const floodgate = await import("@/renderer/external/floodgate");
+      const api = (await import("@/renderer/ipc/api")).default as Mocked<API>;
+      return { listPlayingGames: floodgate.listPlayingGames, api };
+    }
+
+    it.each([
+      ["v2 is missing", {}],
+      ["playingGameList is missing", { v2: { recordBaseURL: baseURL } }],
+      ["recordBaseURL is missing", { v2: { playingGameList: `${baseURL}x/playing.txt` } }],
+      ["playingGameList is empty", { v2: { playingGameList: "", recordBaseURL: baseURL } }],
+      [
+        "recordBaseURL is empty",
+        { v2: { playingGameList: `${baseURL}x/playing.txt`, recordBaseURL: "" } },
+      ],
+    ])("does not request the list when %s", async (_, resources) => {
+      const { listPlayingGames, api } = await loadIsolatedModules();
+      api.loadRemoteTextFile.mockResolvedValueOnce(
+        JSON.stringify({
+          playingGameList:
+            "https://sunfish-shogi.github.io/shogihome/floodgate/fallback/empty_playing.txt",
+          ...resources,
+        }),
+      );
+
+      const games = await listPlayingGames();
+
+      expect(games).toEqual([]);
+      expect(api.loadRemoteTextFile).toBeCalledTimes(1);
+      expect(api.loadRemoteTextFile.mock.calls[0][0]).toBe(
+        "https://sunfish-shogi.github.io/shogihome/floodgate/resources.json",
+      );
+    });
+  });
 });
