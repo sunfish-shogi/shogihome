@@ -106,7 +106,7 @@
             ]"
           />
         </div>
-        <div v-show="settings.targetTurn !== AnalysisTargetTurn.ALL" class="form-item">
+        <div v-show="settings.targetTurn !== AnalysisTargetTurn.ALL" class="form-group warning">
           <div class="note">{{ t.moveAccuracyIsNotEvaluatedInOneSidedAnalysis }}</div>
         </div>
       </div>
@@ -309,7 +309,7 @@ const onUpdatePlayerSettings = async (val: USIEngines) => {
 </script>
 
 <style scoped>
-.form-group:not(.scroll) {
+.form-group.scroll > .form-group {
   min-width: 480px;
 }
 .selector-item {
@@ -334,6 +334,9 @@ input.small {
   margin-right: 10px;
 }
 button.current-position {
+  font-size: 0.8em;
+  line-height: 1em;
+  height: 1.8em;
   margin-left: 5px;
 }
 button.open-dir {
