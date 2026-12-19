@@ -735,6 +735,7 @@ export type Texts = {
   addFolder: string;
   rescan: string;
   automaticUpdate: string;
+  automaticUpdateStoppedBecauseGameFinished: string;
   updating: string;
   lastUpdatedAt: string;
   result: string;
