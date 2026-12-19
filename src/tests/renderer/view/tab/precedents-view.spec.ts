@@ -166,4 +166,25 @@ describe("PrecedentsView", () => {
     expect(wrapper.find(".next-move").text()).toContain("３四歩");
     expect(wrapper.findAll(".list-item .black").map((e) => e.text())).toEqual(["B1", "B2"]);
   });
+
+  it("disables the add folder button when not available", async () => {
+    mockAPI.getRecordIndexStatus.mockResolvedValue({ writable: true, roots: [] });
+    useRecordIndexStore().updateStatus({ writable: true, roots: [] });
+    const store = useStore();
+
+    const wrapper = mount(PrecedentsView, { props: { size: new RectSize(600, 300) } });
+    await flushPromises();
+    const button = wrapper.find("button");
+    expect(button.text()).toBe(t.addFolder);
+    expect(button.attributes("disabled")).toBeUndefined();
+
+    // ダイアログを開いている間は押せない
+    store.showRecordIndexDialog();
+    await flushPromises();
+    expect(button.attributes("disabled")).toBeDefined();
+
+    store.closeModalDialog();
+    await flushPromises();
+    expect(button.attributes("disabled")).toBeUndefined();
+  });
 });
