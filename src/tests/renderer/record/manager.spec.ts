@@ -523,7 +523,7 @@ describe("record/manager", () => {
       load.mockResolvedValueOnce(kif4 + "   5 中断\n");
       const recordManager = new RecordManager();
       await expect(recordManager.importRecordFromRemoteURL(url)).resolves.toEqual({
-        gameFinished: false,
+        gameFinished: true,
       });
     });
 

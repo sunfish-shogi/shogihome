@@ -83,19 +83,14 @@ function containsMillisecondTime(record: ImmutableRecord): boolean {
 
 /**
  * 本譜の末尾が終局を表す特殊な指し手かどうかを判定する。
- * 0 手の棋譜 (末尾が開始局面) は終局とみなさない。
- * 中断は対局が再開される可能性があるため終局とみなさない。
+ * 0 手の棋譜 (末尾が開始局面) は終局とみなさない。中断は終局とみなす。
  */
 function isGameFinished(record: ImmutableRecord): boolean {
   let node = record.first;
   while (node.next) {
     node = node.next;
   }
-  return (
-    !(node.move instanceof Move) &&
-    node.move.type !== SpecialMoveType.START &&
-    node.move.type !== SpecialMoveType.INTERRUPT
-  );
+  return !(node.move instanceof Move) && node.move.type !== SpecialMoveType.START;
 }
 
 export type RemoteRecordImportResult = {
