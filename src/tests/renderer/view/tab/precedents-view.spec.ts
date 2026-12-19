@@ -70,6 +70,9 @@ describe("PrecedentsView", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    // 部品を外すときに呼ばれるので、どのテストでも用意しておく
+    mockAPI.cancelPrecedentSearch.mockResolvedValue();
+    mockAPI.requestRecordIndexAutoUpdate.mockResolvedValue();
   });
 
   afterEach(() => {
@@ -78,8 +81,6 @@ describe("PrecedentsView", () => {
   });
 
   it("does not keep pages of a previous search", async () => {
-    mockAPI.cancelPrecedentSearch.mockResolvedValue();
-    mockAPI.requestRecordIndexAutoUpdate.mockResolvedValue();
     mockAPI.getRecordIndexStatus.mockResolvedValue(status(1));
     let resolveSecond: (s: PrecedentSearchSummary) => void = () => {};
     mockAPI.searchPrecedents
@@ -115,8 +116,6 @@ describe("PrecedentsView", () => {
   });
 
   it("does not show results of the previous position while waiting", async () => {
-    mockAPI.cancelPrecedentSearch.mockResolvedValue();
-    mockAPI.requestRecordIndexAutoUpdate.mockResolvedValue();
     mockAPI.getRecordIndexStatus.mockResolvedValue(status(1));
     const nextMove = (usi: string) => ({
       usi,
@@ -189,8 +188,6 @@ describe("PrecedentsView", () => {
   });
 
   it("disables the settings button when not available", async () => {
-    mockAPI.cancelPrecedentSearch.mockResolvedValue();
-    mockAPI.requestRecordIndexAutoUpdate.mockResolvedValue();
     mockAPI.getRecordIndexStatus.mockResolvedValue(status(1));
     mockAPI.searchPrecedents.mockResolvedValue(summary(1));
     mockAPI.getPrecedentPage.mockResolvedValue([item(0, "A1"), item(1, "A2")]);
