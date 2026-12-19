@@ -322,13 +322,30 @@ export class RecordManager {
     return;
   }
 
-  async importRecordFromRemoteURL(url?: string): Promise<void> {
+  /**
+   * Web から棋譜を取得する。
+   * URL を指定した場合は棋譜を置き換え、省略した場合は取得元 URL から再取得して現在の棋譜へマージする。
+   * 再取得の場合、取得中に棋譜が置き換わったり canApply が false を返したりしたときは結果を破棄する。
+   * @returns 取得した棋譜を反映した場合は true、破棄した場合は false
+   */
+  async importRecordFromRemoteURL(
+    url?: string,
+    option?: { canApply?: () => boolean },
+  ): Promise<boolean> {
     const replaceMode = !!url;
     url = url || this._sourceURL;
     if (!url) {
       throw new Error("RecordManager#importRecordFromRemoteURL: source URL is not set");
     }
+    const record = this._record;
     const data = await api.loadRemoteTextFile(url);
+    if (option?.canApply && !option.canApply()) {
+      return false;
+    }
+    if (!replaceMode && (this._record !== record || this._sourceURL !== url)) {
+      // 取得中に別の棋譜へ置き換わった場合は結果を破棄する。
+      return false;
+    }
     const recordOrError = this.parseRecordData(data);
     if (recordOrError instanceof Error) {
       throw recordOrError;
@@ -336,12 +353,18 @@ export class RecordManager {
     if (replaceMode) {
       this.replaceRecord(recordOrError);
       this._sourceURL = url;
-      return;
+      return true;
     }
+    // 最終手を選択していた場合は、マージ後も最終手へ移動する。
+    const wasLastMove = !this._record.current.next;
     const error = this.mergeRecord(recordOrError);
     if (error) {
       throw error;
     }
+    if (wasLastMove) {
+      this._record.goto(Number.MAX_SAFE_INTEGER);
+    }
+    return true;
   }
 
   exportRecordAsBuffer(
