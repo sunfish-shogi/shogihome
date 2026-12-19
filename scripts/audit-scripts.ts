@@ -40,9 +40,6 @@ const ALLOWED_PACKAGES: Record<string, PackageRule> = {
   // This script is run manually by the "install:esbuild" npm script.
   esbuild: { required: true, postinstall: "node install.js" },
 
-  // The postinstall is introduced since https://github.com/unrs/unrs-resolver/pull/66 (v1.6.0)
-  "unrs-resolver": { required: true, postinstall: "node postinstall.js" },
-
   // Selects the bundled 7-Zip binary matching the host architecture. Not marked as required
   // because nothing in this repository depends on it having run.
   "electron-winstaller": { install: "node ./script/select-7z-arch.js" },
