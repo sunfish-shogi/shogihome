@@ -764,6 +764,7 @@ export const vi: Texts = {
   addFolder: "フォルダを追加", // TODO: Translate
   rescan: "再スキャン", // TODO: Translate
   automaticUpdate: "自動更新", // TODO: Translate
+  automaticUpdateStoppedBecauseGameFinished: "対局が終了したため自動更新を停止しました", // TODO: Translate
   updating: "更新中", // TODO: Translate
   lastUpdatedAt: "最終更新", // TODO: Translate
   result: "結果", // TODO: Translate

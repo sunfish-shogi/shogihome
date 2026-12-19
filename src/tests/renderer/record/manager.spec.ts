@@ -494,6 +494,53 @@ describe("record/manager", () => {
       expect(recordManager.record.current.ply).toBe(1);
     });
 
+    it("gameFinished", async () => {
+      const load = vi.spyOn(api, "loadRemoteTextFile");
+      load.mockResolvedValueOnce(kif2);
+      const recordManager = new RecordManager();
+      await expect(recordManager.importRecordFromRemoteURL(url)).resolves.toEqual({
+        gameFinished: false,
+      });
+      // 本譜の末尾に投了が追加された。
+      load.mockResolvedValueOnce(kif4 + "   5 投了\n");
+      await expect(recordManager.importRecordFromRemoteURL()).resolves.toEqual({
+        gameFinished: true,
+      });
+    });
+
+    it("gameFinished/noMoves", async () => {
+      const load = vi.spyOn(api, "loadRemoteTextFile");
+      load.mockResolvedValueOnce("手合割：平手\n");
+      const recordManager = new RecordManager();
+      await expect(recordManager.importRecordFromRemoteURL(url)).resolves.toEqual({
+        gameFinished: false,
+      });
+      expect(recordManager.record.moves).toHaveLength(1);
+    });
+
+    it("gameFinished/interrupt", async () => {
+      const load = vi.spyOn(api, "loadRemoteTextFile");
+      load.mockResolvedValueOnce(kif4 + "   5 中断\n");
+      const recordManager = new RecordManager();
+      await expect(recordManager.importRecordFromRemoteURL(url)).resolves.toEqual({
+        gameFinished: true,
+      });
+    });
+
+    it("gameFinished/branch", async () => {
+      // 分岐の末尾が投了でも本譜が終局していなければ終局とみなさない。
+      const load = vi.spyOn(api, "loadRemoteTextFile");
+      load.mockResolvedValueOnce(
+        kif4.replace("   2 ３四歩(33)", "   2 ３四歩(33)+") +
+          ["", "変化：2手", "   2 ８四歩(83)", "   3 投了", ""].join("\n"),
+      );
+      const recordManager = new RecordManager();
+      await expect(recordManager.importRecordFromRemoteURL(url)).resolves.toEqual({
+        gameFinished: false,
+      });
+      expect(recordManager.record.moves).toHaveLength(5);
+    });
+
     it("discardIfRecordReplacedDuringFetch", async () => {
       const load = vi.spyOn(api, "loadRemoteTextFile");
       load.mockResolvedValueOnce(kif2);
@@ -505,7 +552,7 @@ describe("record/manager", () => {
       // 取得中に別の棋譜 (同じ開始局面) を開く。
       expect(recordManager.importRecord(kif2, { type: RecordFormatType.KIF })).toBeUndefined();
       resolve(kif4);
-      await expect(promise).resolves.toBe(false);
+      await expect(promise).resolves.toBeUndefined();
       expect(recordManager.sourceURL).toBeUndefined();
       expect(recordManager.record.moves).toHaveLength(3);
     });
@@ -518,7 +565,7 @@ describe("record/manager", () => {
       load.mockResolvedValueOnce(kif4);
       await expect(
         recordManager.importRecordFromRemoteURL(undefined, { canApply: () => false }),
-      ).resolves.toBe(false);
+      ).resolves.toBeUndefined();
       expect(recordManager.sourceURL).toBe(url);
       expect(recordManager.record.moves).toHaveLength(3);
     });

@@ -749,6 +749,7 @@ export const ja: Texts = {
   addFolder: "フォルダを追加",
   rescan: "再スキャン",
   automaticUpdate: "自動更新",
+  automaticUpdateStoppedBecauseGameFinished: "対局が終了したため自動更新を停止しました",
   updating: "更新中",
   lastUpdatedAt: "最終更新",
   result: "結果",

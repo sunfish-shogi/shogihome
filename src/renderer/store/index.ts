@@ -69,6 +69,7 @@ import {
 import { setOnStartSearchHandler, setOnUpdateUSIInfoHandler } from "@/renderer/players/usi.js";
 import { useErrorStore } from "./error.js";
 import { useBusyState } from "./busy.js";
+import { useNotificationStore } from "./notification.js";
 import { Confirmation, useConfirmationStore } from "./confirm.js";
 import { LayoutProfile } from "@/common/settings/layout.js";
 import { clearURLParams, loadRecordForWebApp, saveRecordForWebApp } from "./webapp.js";
@@ -1841,6 +1842,12 @@ class Store {
           this.remoteRecordAutoUpdate &&
           this.appState === AppState.NORMAL &&
           !useBusyState().isBusy,
+      })
+      .then((result) => {
+        if (result?.gameFinished && this.remoteRecordAutoUpdate) {
+          this.stopRemoteRecordAutoUpdate();
+          useNotificationStore().add(t.automaticUpdateStoppedBecauseGameFinished);
+        }
       })
       .catch((e) => {
         this.stopRemoteRecordAutoUpdate();
