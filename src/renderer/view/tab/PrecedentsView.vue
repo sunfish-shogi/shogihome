@@ -27,7 +27,7 @@
           <span>{{ updatingLabel }}</span>
         </div>
         <div class="grow" />
-        <button @click="onManage">
+        <button :disabled="store.appState !== AppState.NORMAL" @click="onManage">
           <Icon :icon="IconType.SETTINGS" />
           <span>{{ t.settings }}</span>
         </button>
