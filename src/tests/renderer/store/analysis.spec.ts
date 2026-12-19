@@ -580,7 +580,7 @@ describe("store/analysis", () => {
     runAnalysis(manager);
     expect(onFinish).toBeCalledTimes(1);
     expect(onError).not.toBeCalled();
-    // 2 手目から 6 手目までの局面のうち、後手番の局面のみを探索する。
+    // 3 手目から 6 手目までの局面のうち、後手番の局面のみを探索する。
     expect(startResearchUSIs()).toEqual([
       "position startpos moves 7g7f 3c3d 2g2f",
       "position startpos moves 7g7f 3c3d 2g2f 8c8d 2f2e",
@@ -594,6 +594,45 @@ describe("store/analysis", () => {
     recordManager.changePly(5);
     expect(recordManager.record.current.comment).toContain("#評価値=20");
   });
+
+  for (const descending of [false, true]) {
+    it(`black-turn-only-skips-ply-before-start (descending=${descending})`, async () => {
+      mockUSIPlayer.prototype.launch.mockResolvedValue();
+      mockUSIPlayer.prototype.startResearch.mockResolvedValue();
+      mockUSIPlayer.prototype.close.mockResolvedValue();
+      const recordManager = new RecordManager();
+      recordManager.importRecord(
+        "position sfen lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1 moves 7g7f 3c3d 2g2f 8c8d 2f2e 8d8e 2e2d",
+      );
+      const onFinish = vi.fn();
+      const onError = vi.fn();
+      const manager = new AnalysisManager(recordManager)
+        .on("finish", onFinish)
+        .on("error", onError);
+      await manager.start({
+        ...baseAnalysisSettings,
+        startCriteria: { enableNumber: true, number: 3 },
+        endCriteria: { enableNumber: true, number: 6 },
+        descending,
+        targetTurn: AnalysisTargetTurn.BLACK,
+      });
+      runAnalysis(manager);
+      expect(onFinish).toBeCalledTimes(1);
+      expect(onError).not.toBeCalled();
+      // 片側のみの場合は悪手判定を行わないため、開始手数の 1 手前 (2 手目) の局面は探索しない。
+      const expected = [
+        "position startpos moves 7g7f 3c3d 2g2f 8c8d",
+        "position startpos moves 7g7f 3c3d 2g2f 8c8d 2f2e 8d8e",
+      ];
+      expect(startResearchUSIs()).toEqual(descending ? expected.reverse() : expected);
+      recordManager.changePly(2);
+      expect(recordManager.record.current.comment).toBe("");
+      recordManager.changePly(4);
+      expect(recordManager.record.current.comment).toContain("#評価値=");
+      recordManager.changePly(6);
+      expect(recordManager.record.current.comment).toContain("#評価値=");
+    });
+  }
 
   it("white-turn-only-descending", async () => {
     mockUSIPlayer.prototype.launch.mockResolvedValue();

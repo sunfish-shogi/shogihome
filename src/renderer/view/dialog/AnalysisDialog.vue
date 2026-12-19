@@ -71,7 +71,7 @@
           <div class="form-item-small-label">{{ t.plySuffix }}{{ t.fromSuffix }}</div>
           <button
             v-show="target === 'record'"
-            class="thin current-position"
+            class="current-position"
             @click="setStartToCurrentPosition"
           >
             {{ t.currentPosition }}

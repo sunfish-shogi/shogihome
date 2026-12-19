@@ -88,7 +88,7 @@ export class AnalysisManager {
       // 昇順の場合
       if (this.settings.startCriteria.enableNumber) {
         // 開始手数が指定されている場合はそれに従う。
-        return this.settings.startCriteria.number - 1;
+        return this.minPly();
       } else {
         // 開始手数が指定されていない場合は棋譜の先頭から開始する。
         return 0;
@@ -103,6 +103,15 @@ export class AnalysisManager {
         return this.recordManager.record.length;
       }
     }
+  }
+
+  // 開始手数が指定されている場合に探索する最小の手数を返す。
+  private minPly(): number {
+    // 全ての局面を解析する場合は、開始手数の指し手の悪手判定のために 1 手前の局面から探索する。
+    // 片側の手番のみを解析する場合は悪手判定を行わないため、開始手数の局面から探索する。
+    return this.isOneSided()
+      ? this.settings.startCriteria.number
+      : this.settings.startCriteria.number - 1;
   }
 
   // 片側の手番の局面のみを解析するかどうか
@@ -181,7 +190,7 @@ export class AnalysisManager {
       // 終了条件を満たしている場合はここで打ち切る。
       if (
         this.settings.startCriteria.enableNumber &&
-        this.recordManager.record.current.ply < this.settings.startCriteria.number - 1
+        this.recordManager.record.current.ply < this.minPly()
       ) {
         this.finish();
         return;
