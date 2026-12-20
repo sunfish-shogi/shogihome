@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import child_process from "node:child_process";
 import { getAppPath } from "@/background/proc/path-electron.js";
+import { getLauncherExePath, getPortableExeDir } from "@/background/proc/env.js";
 import { shell } from "electron";
 import { escapePosixArg, escapeWinArg, escapeLinuxDesktopToken } from "./escape.js";
 import { resolveConflictFilePath } from "./filename.js";
@@ -27,10 +28,12 @@ export async function createDesktopShortcut(name: string, args: string[]) {
 async function createWindowsShortcut(dirname: string, name: string, args: string[]) {
   const shortcutPath = await resolveConflictFilePath(path.join(dirname, `${name}.lnk`));
   const safeArgs = args.map(escapeWinArg).join(" ");
+  // ポータブル版では process.execPath と作業ディレクトリが展開先の一時ディレクトリを指し、
+  // 終了後に消えてしまうため、元の exe とそのディレクトリを使う。
   const ok = shell.writeShortcutLink(shortcutPath, {
-    target: process.execPath,
+    target: getLauncherExePath(),
     args: safeArgs,
-    cwd: process.cwd(),
+    cwd: getPortableExeDir() || process.cwd(),
     description: "Start ShogiHome with custom options",
   });
   if (!ok) {
@@ -66,7 +69,7 @@ async function createAppleScript(dirname: string, name: string, args: string[]) 
 }
 
 async function createLinuxDesktop(dirname: string, name: string, args: string[]) {
-  const execPath = process.env.APPIMAGE || process.execPath;
+  const execPath = getLauncherExePath();
   const desktopFilePath = await resolveConflictFilePath(path.join(dirname, `${name}.desktop`));
   const execTokens = [execPath, ...args].map(escapeLinuxDesktopToken).join(" ");
   const content = `[Desktop Entry]

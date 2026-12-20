@@ -27,6 +27,15 @@ export function getPortableExeDir(): string | undefined {
 }
 
 /**
+ * ShogiHome を起動するための実行ファイルのパス。
+ * ポータブル版と AppImage は展開先の一時ディレクトリで動いているため、process.execPath は
+ * 終了後に消えるパスを指す。それらでは元の実行ファイル (ポータブル版の exe や AppImage) を返す。
+ */
+export function getLauncherExePath(): string {
+  return process.env.PORTABLE_EXECUTABLE_FILE || process.env.APPIMAGE || process.execPath;
+}
+
+/**
  * APPX (Microsoft Store) パッケージとして実行されているかどうか。
  */
 export function isWindowsStore(): boolean {

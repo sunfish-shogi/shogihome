@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { app } from "electron";
+import { getLauncherExePath } from "./env.js";
 
 /**
  * ShogiHome を新しく起動する (別のプロセスとして起動し、終了を待たない)。
@@ -17,7 +18,7 @@ export function launchNewInstance(args: string[]): void {
     return;
   }
   // ポータブル版と AppImage は展開先の一時ディレクトリで動いているため、元の実行ファイルを起動する
-  const exe = process.env.PORTABLE_EXECUTABLE_FILE || process.env.APPIMAGE || process.execPath;
+  const exe = getLauncherExePath();
   // 開発時 (electron .) はアプリのディレクトリを渡す
   const appArgs = app.isPackaged ? [] : [app.getAppPath()];
   const child = spawn(exe, [...appArgs, ...args], { detached: true, stdio: "ignore" });
