@@ -761,13 +761,13 @@ export const vi: Texts = {
   rangingRook: "Chấn Phi Xa",
   recordDatabase: "棋譜データベース", // TODO: Translate
   precedents: "前例", // TODO: Translate
-  addFolder: "フォルダを追加", // TODO: Translate
-  rescan: "再スキャン", // TODO: Translate
-  automaticUpdate: "自動更新", // TODO: Translate
+  addFolder: "Thêm thư mục",
+  rescan: "Quét lại",
+  automaticUpdate: "Cập nhật tự động",
   automaticUpdateStoppedBecauseGameFinished: "対局が終了したため自動更新を停止しました", // TODO: Translate
-  updating: "更新中", // TODO: Translate
-  lastUpdatedAt: "最終更新", // TODO: Translate
-  result: "結果", // TODO: Translate
+  updating: "Đang cập nhật",
+  lastUpdatedAt: "Cập nhật lần cuối",
+  result: "Kết quả",
   endOfGame: "終局", // TODO: Translate
   pleaseSelectEngines: "Vui lòng chọn phần mềm.",
   thisItemCannotBeMerged: "Mục này không thể sáp nhập.",
@@ -963,7 +963,7 @@ export const vi: Texts = {
   recordDatabaseIsReadOnly:
     "別の ShogiHome が棋譜データベースを更新しています。この画面では閲覧のみできます。", // TODO: Translate
   folderAlreadyRegistered: "このフォルダは既に登録されています。", // TODO: Translate
-  folderNotFound: "フォルダが見つかりません。", // TODO: Translate
+  folderNotFound: "Không tìm thấy thư mục.",
   precedentPositionNotFound: "該当する局面が見つかりません。棋譜が変更された可能性があります。", // TODO: Translate
   precedentFileNotFound: "棋譜ファイルが見つかりません。", // TODO: Translate
   totalNumber: (n: number) => `Tổng: ${n}`,

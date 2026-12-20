@@ -753,13 +753,13 @@ export const zh_tw: Texts = {
   rangingRook: "振飛車",
   recordDatabase: "棋譜データベース", // TODO: Translate
   precedents: "前例", // TODO: Translate
-  addFolder: "フォルダを追加", // TODO: Translate
-  rescan: "再スキャン", // TODO: Translate
-  automaticUpdate: "自動更新", // TODO: Translate
+  addFolder: "新增資料夾",
+  rescan: "重新掃描",
+  automaticUpdate: "自動更新",
   automaticUpdateStoppedBecauseGameFinished: "対局が終了したため自動更新を停止しました", // TODO: Translate
-  updating: "更新中", // TODO: Translate
-  lastUpdatedAt: "最終更新", // TODO: Translate
-  result: "結果", // TODO: Translate
+  updating: "更新中",
+  lastUpdatedAt: "最後更新",
+  result: "結果",
   endOfGame: "終局", // TODO: Translate
   pleaseSelectEngines: "請選擇引擎。",
   thisItemCannotBeMerged: "該項目無法被合併。",
@@ -942,7 +942,7 @@ export const zh_tw: Texts = {
   recordDatabaseIsReadOnly:
     "別の ShogiHome が棋譜データベースを更新しています。この画面では閲覧のみできます。", // TODO: Translate
   folderAlreadyRegistered: "このフォルダは既に登録されています。", // TODO: Translate
-  folderNotFound: "フォルダが見つかりません。", // TODO: Translate
+  folderNotFound: "找不到資料夾。",
   precedentPositionNotFound: "該当する局面が見つかりません。棋譜が変更された可能性があります。", // TODO: Translate
   precedentFileNotFound: "棋譜ファイルが見つかりません。", // TODO: Translate
   totalNumber: (n: number) => `總計 ${n} 筆`,
