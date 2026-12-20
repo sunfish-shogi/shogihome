@@ -4,7 +4,15 @@ import path from "path";
 import semver from "semver";
 
 const apiURL = "https://api.github.com/repos/sunfish-shogi/shogihome/releases?per_page=100";
-const platformNames = ["win", "mac", "linux", "linux-appimage", "linux-deb", "portable"];
+const platformNames = [
+  "win",
+  "mac",
+  "linux",
+  "linux-appimage",
+  "linux-deb",
+  "portable",
+  "win-archive",
+];
 const distDir = "dist";
 const outputCSV = path.join(distDir, "download-counts.csv");
 

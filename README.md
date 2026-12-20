@@ -114,6 +114,9 @@ npm run electron:build
 # Electron App (Windows Portable App)
 npm run electron:portable
 
+# Electron App (Windows Archive)
+npm run electron:archive
+
 # Web App
 npm run build
 ```
