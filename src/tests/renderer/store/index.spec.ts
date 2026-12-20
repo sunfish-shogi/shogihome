@@ -1,4 +1,4 @@
-import api, { API } from "@/renderer/ipc/api.js";
+import api, { API, isNative } from "@/renderer/ipc/api.js";
 import { exportKI2, ImmutablePosition, InitialPositionSFEN, Move, Position } from "tsshogi";
 import { createStore } from "@/renderer/store/index.js";
 import { RecordCustomData } from "@/common/record/types.js";
@@ -42,6 +42,7 @@ vi.mock("@/renderer/store/mate.js");
 
 const mockAudio = audio as Mocked<typeof audio>;
 const mockAPI = api as Mocked<API>;
+const mockIsNative = vi.mocked(isNative);
 const mockGameManager = GameManager as MockedClass<typeof GameManager>;
 const mockCSAGameManager = CSAGameManager as MockedClass<typeof CSAGameManager>;
 const mockUSIPlayer = USIPlayer as MockedClass<typeof USIPlayer>;
@@ -602,6 +603,7 @@ describe("store/index", () => {
   it("showNoAvailableEngineConfirmation/cancel", () => {
     const store = createStore();
     store.showAnalysisDialog();
+    mockIsNative.mockReturnValueOnce(true);
     store.showNoAvailableEngineConfirmation();
     expect(useConfirmationStore().message).toBe(
       "利用可能なエンジンがありません。エンジン管理画面を開きますか？",
@@ -613,6 +615,7 @@ describe("store/index", () => {
   it("showNoAvailableEngineConfirmation/ok", () => {
     const store = createStore();
     store.showAnalysisDialog();
+    mockIsNative.mockReturnValueOnce(true);
     store.showNoAvailableEngineConfirmation();
     useConfirmationStore().ok();
     expect(store.appState).toBe(AppState.USI_ENGINES_DIALOG);
@@ -621,13 +624,34 @@ describe("store/index", () => {
   it("showNoAvailableEngineConfirmation/researchDialog", () => {
     const store = createStore();
     store.showResearchDialog();
+    mockIsNative.mockReturnValueOnce(true);
     store.showNoAvailableEngineConfirmation();
     useConfirmationStore().cancel();
     expect(store.researchState).toBe(ResearchState.STARTUP_DIALOG);
+    mockIsNative.mockReturnValueOnce(true);
     store.showNoAvailableEngineConfirmation();
     useConfirmationStore().ok();
     expect(store.researchState).toBe(ResearchState.IDLE);
     expect(store.appState).toBe(AppState.USI_ENGINES_DIALOG);
+  });
+
+  it("showNoAvailableEngineConfirmation/researchDialogInNonNormalState", () => {
+    const store = createStore();
+    store.showAnalysisDialog();
+    store.showResearchDialog();
+    mockIsNative.mockReturnValueOnce(true);
+    store.showNoAvailableEngineConfirmation();
+    expect(useConfirmationStore().message).toBeUndefined();
+    expect(store.researchState).toBe(ResearchState.STARTUP_DIALOG);
+  });
+
+  it("showNoAvailableEngineConfirmation/webApp", () => {
+    const store = createStore();
+    store.showAnalysisDialog();
+    mockIsNative.mockReturnValueOnce(false);
+    store.showNoAvailableEngineConfirmation();
+    expect(useConfirmationStore().message).toBeUndefined();
+    expect(store.appState).toBe(AppState.ANALYSIS_DIALOG);
   });
 
   it("resetRecord", async () => {

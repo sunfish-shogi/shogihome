@@ -467,8 +467,17 @@ class Store {
   /**
    * 利用可能なエンジンが無い場合に、エンジン管理画面を開くかどうかを確認する。
    * OK の場合は現在のダイアログを閉じてエンジン管理画面を開く。キャンセルの場合は何もしない。
+   * エンジン管理画面を開いてもエンジンを追加できない場合や、開けない場合は確認を表示しない。
    */
   showNoAvailableEngineConfirmation(): void {
+    // Web 版のエンジン管理画面ではエンジンを追加できない。
+    if (!isNative()) {
+      return;
+    }
+    // 検討ダイアログは対局中などにも開けるが、その場合はエンジン管理画面を開けない。
+    if (this._researchState === ResearchState.STARTUP_DIALOG && this.appState !== AppState.NORMAL) {
+      return;
+    }
     this.showConfirmation({
       message: t.noAvailableEngineDoYouWantToOpenEngineManagement,
       onOk: () => {
