@@ -19,6 +19,9 @@ jobs:
           - os: windows
             os_short: win
             variant: portable
+          - os: windows
+            os_short: win
+            variant: archive
           - os: macos
             os_short: mac
             variant: installer
@@ -40,13 +43,15 @@ jobs:
       - run: npm version
       - run: npm ci --no-audit --no-fund --prefer-online
       - run: npm run electron:build
-        if: matrix.variant != 'portable'
+        if: matrix.variant == 'installer'
       - run: npm run electron:portable
         if: matrix.variant == 'portable'
+      - run: npm run electron:archive
+        if: matrix.variant == 'archive'
       - run: node scripts/archive.mjs ${{ matrix.os_short }} ${{ github.ref_name }} ${{ matrix.variant }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.os }}${{ matrix.variant == 'portable' && '-portable' || '' }}-release
+          name: ${{ matrix.os }}${{ matrix.variant != 'installer' && format('-{0}', matrix.variant) || '' }}-release
           path: dist/release-*.zip
   release:
     needs: build
