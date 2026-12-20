@@ -308,8 +308,8 @@ export const vi: Texts = {
   pieceStandOpacity: "Độ đục komadai",
   recordOpacity: "Độ đục kỳ phổ",
   handPieceOrder: "Thứ tự quân trên tay",
-  rookGoldKnightToLeft: "飛・金・桂を左に", // TODO: Translate
-  rookGoldKnightToRight: "飛・金・桂を右に", // TODO: Translate
+  rookGoldKnightToLeft: "Xe・Kim tướng・Mã sang trái",
+  rookGoldKnightToRight: "Xe・Kim tướng・Mã sang phải",
   promotionSelector: "Chọn phong cấp",
   centeredHorizontal: "Ngang, căn giữa",
   promoteFirstVertical: "Dọc, ưu tiên phong cấp",
@@ -424,7 +424,7 @@ export const vi: Texts = {
   currentPosition: "Thế cờ hiện tại",
   positionList: "Danh sách thế cờ",
   enableEngineTimeout: "Bật hết giờ phần mềm",
-  engineCrashRecovery: "エンジン異常終了時の復旧", // TODO: Translate
+  engineCrashRecovery: "Khôi phục khi phần mềm dừng đột ngột",
   setDifferentTimeForGote: "Đặt thời gian khác cho Hậu",
   nextTurn: "Lượt đi",
   elapsedTime: "Thời gian dùng tổng cộng",
@@ -517,7 +517,7 @@ export const vi: Texts = {
   inUse: "Đang sử dụng",
   downloadSize: "Dung lượng tải xuống",
   wasmEnginePerformanceNotice:
-    "アプリ内ダウンロード機能では、ShogiHomeブラウザ版に搭載しているエンジンデータをダウンロードします。エンジン開発者のサイトで公開しているネイティブ版よりも探索速度が劣ります。", // TODO: Translate
+    "Chức năng tải xuống trong ứng dụng sẽ tải dữ liệu phần mềm được tích hợp trong bản trình duyệt của ShogiHome. Tốc độ tìm kiếm chậm hơn bản native được công bố trên trang của nhà phát triển phần mềm.",
   agreeAndDownload: "Đồng ý và tải xuống",
   sourceCodeURL: "Mã nguồn",
   noDownloadableEngine: "Không có phần mềm nào để tải xuống.",
@@ -648,7 +648,7 @@ export const vi: Texts = {
   bookInfo: "Thông tin định thức",
   resetBook: "Khởi tạo lại định thức",
   moveEvaluation: "Đánh giá nước đi",
-  forced: "絶対手", // TODO: Translate
+  forced: "Nước đi bắt buộc",
   goodMove: "Nước đi tốt",
   yane2016BookFile: "Tệp định thức YaneuraOu",
   ybbBookFile: "Tệp định thức nhị phân YaneuraOu",
@@ -712,10 +712,10 @@ export const vi: Texts = {
   allPlayers: "Tất cả kỳ thủ",
   blackPlayerOnly: "Chỉ Tiên",
   whitePlayerOnly: "Chỉ Hậu",
-  blackTurnOnly: "先手番のみ", // TODO: Translate
-  whiteTurnOnly: "後手番のみ", // TODO: Translate
+  blackTurnOnly: "Chỉ lượt Tiên thủ",
+  whiteTurnOnly: "Chỉ lượt Hậu thủ",
   moveAccuracyIsNotEvaluatedInOneSidedAnalysis:
-    "片側の手番のみを解析する場合、悪手・疑問手などの判定は行いません。", // TODO: Translate
+    "Khi chỉ phân tích lượt của một bên, sẽ không đánh giá sai lầm hay nước đi đáng ngờ.",
   filterByName: "Lọc bằng tên",
   importScoreFromComment: "Nhập đánh giá từ bình luận",
   enterPartOfPlayerNameHere: "Nhập một phần tên kỳ thủ",
@@ -759,16 +759,16 @@ export const vi: Texts = {
   beginner: "Người mới học",
   staticRook: "Cư Phi Xa",
   rangingRook: "Chấn Phi Xa",
-  recordDatabase: "棋譜データベース", // TODO: Translate
-  precedents: "前例", // TODO: Translate
-  addFolder: "フォルダを追加", // TODO: Translate
-  rescan: "再スキャン", // TODO: Translate
-  automaticUpdate: "自動更新", // TODO: Translate
-  automaticUpdateStoppedBecauseGameFinished: "対局が終了したため自動更新を停止しました", // TODO: Translate
-  updating: "更新中", // TODO: Translate
-  lastUpdatedAt: "最終更新", // TODO: Translate
-  result: "結果", // TODO: Translate
-  endOfGame: "終局", // TODO: Translate
+  recordDatabase: "Cơ sở dữ liệu kỳ phổ",
+  precedents: "Các ván có cùng thế cờ",
+  addFolder: "Thêm thư mục",
+  rescan: "Quét lại",
+  automaticUpdate: "Cập nhật tự động",
+  automaticUpdateStoppedBecauseGameFinished: "Đã dừng cập nhật tự động vì ván cờ đã kết thúc",
+  updating: "Đang cập nhật",
+  lastUpdatedAt: "Cập nhật lần cuối",
+  result: "Kết quả",
+  endOfGame: "Kết thúc ván cờ",
   pleaseSelectEngines: "Vui lòng chọn phần mềm.",
   thisItemCannotBeMerged: "Mục này không thể sáp nhập.",
   tryingToConnectAndLoginToCSAServer: "Đang kết nối và đăng nhập vào máy chủ CSA.",
@@ -811,7 +811,8 @@ export const vi: Texts = {
   restartRequiredAfterLocaleChange: "Khởi động lại ứng dụng để áp dụng ngôn ngữ.",
   confirmSwitchLanguage: (languageName: string) =>
     `Bạn có muốn chuyển ngôn ngữ hiển thị sang "${languageName}" không?`,
-  confirmSwitchToMobileMode: "スマートフォンやタブレット向けの画面に切り替えますか？", // TODO: Translate
+  confirmSwitchToMobileMode:
+    "Chuyển sang giao diện dành cho điện thoại thông minh và máy tính bảng?",
   createDesktopShortcut: "Tạo lối tắt trên desktop",
   desktopShortcutCreated: "Đã tạo lối tắt trên desktop.",
   areYouSureWantToResign: "Bạn có thật sự muốn đầu hàng không?",
@@ -926,18 +927,20 @@ export const vi: Texts = {
     "Có các nước định thức chưa lưu. Bạn có muốn hủy bỏ chúng và đóng ứng dụng?",
   cannotOverwriteOnTheFlyBook: "Không thể ghi đè lên sách đang sử dụng chế độ On-the-fly.",
   bookFileTooLargeForWasm: (limit: string) =>
-    `定跡ファイルが大きすぎるため開けません。新方式で開ける SBK ファイルは ${limit} までです。`, // TODO: Translate
+    `Tệp định thức quá lớn nên không thể mở. Phương thức mới chỉ mở được tệp SBK tối đa ${limit}.`,
   wasmBookCrashedOnOpen:
-    "定跡ファイルを開く途中で処理が異常終了しました。メモリが不足している可能性があります。開いていた定跡はそのまま残っています。設定で定跡の処理方式を従来方式に切り替えると開ける場合があります。", // TODO: Translate
-  wasmBookCrashedAndClosed: "定跡の処理が異常終了したため、定跡を閉じました。", // TODO: Translate
-  wasmBookCrashedWhileSavingAndClosed: "定跡の保存中に処理が異常終了したため、定跡を閉じました。", // TODO: Translate
-  unsavedBookChangesWereLost: "保存していない変更は失われました。", // TODO: Translate
-  openedBookFileWasNotModified: "読み込んでいた定跡ファイルは変更されていません。", // TODO: Translate
+    "Quá trình xử lý đã dừng đột ngột khi mở tệp định thức. Có thể do thiếu bộ nhớ. Định thức đang mở vẫn được giữ nguyên. Chuyển phương thức xử lý định thức sang Phương thức cũ trong cài đặt có thể giúp mở được.",
+  wasmBookCrashedAndClosed:
+    "Quá trình xử lý định thức đã dừng đột ngột nên định thức đã được đóng.",
+  wasmBookCrashedWhileSavingAndClosed:
+    "Quá trình xử lý đã dừng đột ngột khi đang lưu định thức nên định thức đã được đóng.",
+  unsavedBookChangesWereLost: "Các thay đổi chưa lưu đã bị mất.",
+  openedBookFileWasNotModified: "Tệp định thức đã mở không bị thay đổi.",
   savedBookFileMayBeIncomplete: (path: string) =>
-    `保存先のファイル (${path}) は途中までしか書き込まれていない可能性があります。`, // TODO: Translate
-  bookFileCouldNotBeReopenedAndClosed: "定跡ファイルを開き直せなかったため、定跡を閉じました。", // TODO: Translate
+    `Tệp đích (${path}) có thể mới chỉ được ghi một phần.`,
+  bookFileCouldNotBeReopenedAndClosed: "Không thể mở lại tệp định thức nên định thức đã được đóng.",
   bookFileWasSavedButCouldNotBeReopenedAndClosed:
-    "定跡ファイルは保存しましたが、開き直せなかったため定跡を閉じました。", // TODO: Translate
+    "Đã lưu tệp định thức nhưng không thể mở lại nên định thức đã được đóng.",
   pleaseSpecifyOtherFileName: "Vui lòng chọn tên tệp khác.",
   memoryShortageOnBookConversionMayLoseUnsavedData:
     "Nếu thiếu bộ nhớ trong khi chuyển đổi dữ liệu định thức, dữ liệu chưa lưu có thể bị mất.",
@@ -957,15 +960,15 @@ export const vi: Texts = {
   aiPerformanceMayDegrade: "Tính năng phần mềm có thể suy giảm.",
   yourPCMayBecomeSlow: "Thao tác PC có thể bị chậm lại.",
   increasingItMayImproveAIPerformance: "Có thể cải thiện tính năng phần mềm bằng cách tăng lên.",
-  noPrecedents: "前例はありません。", // TODO: Translate
+  noPrecedents: "Không có ván nào có cùng thế cờ.",
   noRecordDatabaseFolders:
-    "フォルダが登録されていません。棋譜のあるフォルダを登録すると、現在の局面の前例を検索できます。", // TODO: Translate
+    "Chưa đăng ký thư mục nào. Đăng ký thư mục chứa kỳ phổ để tìm các ván có cùng thế cờ với thế cờ hiện tại.",
   recordDatabaseIsReadOnly:
-    "別の ShogiHome が棋譜データベースを更新しています。この画面では閲覧のみできます。", // TODO: Translate
-  folderAlreadyRegistered: "このフォルダは既に登録されています。", // TODO: Translate
-  folderNotFound: "フォルダが見つかりません。", // TODO: Translate
-  precedentPositionNotFound: "該当する局面が見つかりません。棋譜が変更された可能性があります。", // TODO: Translate
-  precedentFileNotFound: "棋譜ファイルが見つかりません。", // TODO: Translate
+    "ShogiHome khác đang cập nhật cơ sở dữ liệu kỳ phổ. Màn hình này chỉ để xem.",
+  folderAlreadyRegistered: "Thư mục này đã được đăng ký.",
+  folderNotFound: "Không tìm thấy thư mục.",
+  precedentPositionNotFound: "Không tìm thấy thế cờ tương ứng. Kỳ phổ có thể đã bị thay đổi.",
+  precedentFileNotFound: "Không tìm thấy tệp kỳ phổ.",
   totalNumber: (n: number) => `Tổng: ${n}`,
   number: (n: number) => "" + n,
   tryToReloginToCSAServerNSecondsLater: (n) => `Vui lòng đăng nhập lại sau ${n} giây.`,
@@ -992,17 +995,17 @@ export const vi: Texts = {
   noResponseFromEnginePleaseExtendTimeout(seconds) {
     return `Không có phản hồi từ phần mềm sau ${seconds} giây. Vui lòng kéo dài thời gian hết giờ trong thẻ "Định dạng USI" của cài đặt ứng dụng nếu phần mềm của bạn chậm.`;
   },
-  // TODO: Translate
+
   engineCrashedAndRestarting(name) {
-    return `${name} が異常終了しました。再起動しています。`;
+    return `${name} đã dừng đột ngột. Đang khởi động lại.`;
   },
-  // TODO: Translate
+
   engineRestarted(name, seconds) {
-    return `${name} を再起動しました。 (${seconds}秒)`;
+    return `Đã khởi động lại ${name}. (${seconds} giây)`;
   },
-  // TODO: Translate
+
   failedToRestartEngine(name) {
-    return `${name} の再起動に失敗しました。`;
+    return `Khởi động lại ${name} thất bại.`;
   },
   stableVersionReleased(version: string) {
     return `Phiên bản ổn định ${version} đã ra mắt!`;
@@ -1050,11 +1053,10 @@ export const vi: Texts = {
     return `Tệp cài đặt ${path} bị hỏng nên không thể tải. Tệp bị hỏng đã được chuyển đến ${backupPath} và cài đặt mặc định sẽ được sử dụng.`;
   },
   areYouSureWantToRemoveRecordDatabaseFolder: (path: string) =>
-    `フォルダ ${path} の登録を解除しますか？このフォルダのインデクスは削除されます (棋譜ファイルは削除されません)。`, // TODO: Translate
+    `Hủy đăng ký thư mục ${path}? Chỉ mục của thư mục này sẽ bị xóa (các tệp kỳ phổ không bị xóa).`,
   folderIsInsideRegisteredFolder: (path: string) =>
-    `登録済みのフォルダ ${path} の中にあるため登録できません。`, // TODO: Translate
+    `Không thể đăng ký vì nằm trong thư mục đã đăng ký ${path}.`,
   folderContainsRegisteredFolders: (paths: string) =>
-    // TODO: Translate
-    `登録済みのフォルダ (${paths}) を含んでいます。それらの登録を解除して、このフォルダを登録しますか？`,
-  nGames: (n: number) => `${n}局`, // TODO: Translate
+    `Thư mục này chứa các thư mục đã đăng ký (${paths}). Bạn có muốn hủy đăng ký chúng và đăng ký thư mục này không?`,
+  nGames: (n: number) => `${n} ván`,
 };
