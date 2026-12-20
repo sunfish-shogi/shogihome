@@ -44,7 +44,7 @@ switch (platform) {
   case "win":
     switch (variant) {
       case "portable":
-        await createArchive(`dist/release-${version}-portable.zip`, "*.exe");
+        await createArchive(`dist/release-${version}-win-portable.zip`, "*.exe");
         break;
       case "archive":
         // インストールせずに使うアーカイブ版。展開したアプリ一式を ShogiHome ディレクトリに入れる。

@@ -10,9 +10,13 @@ const platformNames = [
   "linux",
   "linux-appimage",
   "linux-deb",
-  "portable",
+  "win-portable",
   "win-archive",
 ];
+// 名前を変えたアセット (古いリリースでの名前 → 今の名前)
+const renamedPlatforms = {
+  portable: "win-portable",
+};
 const distDir = "dist";
 const outputCSV = path.join(distDir, "download-counts.csv");
 
@@ -31,7 +35,7 @@ fetch(apiURL)
       const m = Object.fromEntries(
         release.assets.map((asset) => {
           const platform = asset.name.match(/release-v[^-]+-(.+)\.zip$/)[1];
-          return [platform, asset.download_count];
+          return [renamedPlatforms[platform] || platform, asset.download_count];
         }),
       );
       const columns = platformNames.map((platform) => m[platform] || 0);
