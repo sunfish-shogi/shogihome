@@ -419,7 +419,7 @@ export const zh_tw: Texts = {
   currentPosition: "現在局面",
   positionList: "局面列表",
   enableEngineTimeout: "開啟引擎時間限制",
-  engineCrashRecovery: "エンジン異常終了時の復旧", // TODO: Translate
+  engineCrashRecovery: "引擎異常終止時的復原",
   setDifferentTimeForGote: "先後手時間不相同",
   nextTurn: "手番",
   elapsedTime: "消費時間",
@@ -512,7 +512,7 @@ export const zh_tw: Texts = {
   inUse: "使用中",
   downloadSize: "下載大小",
   wasmEnginePerformanceNotice:
-    "アプリ内ダウンロード機能では、ShogiHomeブラウザ版に搭載しているエンジンデータをダウンロードします。エンジン開発者のサイトで公開しているネイティブ版よりも探索速度が劣ります。", // TODO: Translate
+    "應用程式內下載功能會下載 ShogiHome 瀏覽器版內建的引擎資料。其搜尋速度比引擎開發者網站公開的原生版本更慢。",
   agreeAndDownload: "同意並下載",
   sourceCodeURL: "原始碼",
   noDownloadableEngine: "沒有可下載的引擎。",
@@ -640,7 +640,7 @@ export const zh_tw: Texts = {
   bookInfo: "定跡資訊",
   resetBook: "初始化定跡",
   moveEvaluation: "棋步評價",
-  forced: "絶対手", // TODO: Translate
+  forced: "必走之著",
   goodMove: "好手",
   yane2016BookFile: "やねうら王定跡檔案",
   ybbBookFile: "やねうら王二進位定跡檔案",
@@ -704,10 +704,9 @@ export const zh_tw: Texts = {
   allPlayers: "所有對局者",
   blackPlayerOnly: "僅先手",
   whitePlayerOnly: "僅後手",
-  blackTurnOnly: "先手番のみ", // TODO: Translate
-  whiteTurnOnly: "後手番のみ", // TODO: Translate
-  moveAccuracyIsNotEvaluatedInOneSidedAnalysis:
-    "片側の手番のみを解析する場合、悪手・疑問手などの判定は行いません。", // TODO: Translate
+  blackTurnOnly: "僅輪到先手",
+  whiteTurnOnly: "僅輪到後手",
+  moveAccuracyIsNotEvaluatedInOneSidedAnalysis: "僅分析單側手番時，不會判定惡手・疑問手等。",
   filterByName: "使用名稱過濾",
   importScoreFromComment: "從備註匯入評價值",
   enterPartOfPlayerNameHere: "輸入對局者名稱",
@@ -751,16 +750,16 @@ export const zh_tw: Texts = {
   beginner: "初學者",
   staticRook: "居飛車",
   rangingRook: "振飛車",
-  recordDatabase: "棋譜データベース", // TODO: Translate
-  precedents: "前例", // TODO: Translate
+  recordDatabase: "棋譜資料庫",
+  precedents: "同局面棋譜",
   addFolder: "新增資料夾",
   rescan: "重新掃描",
   automaticUpdate: "自動更新",
-  automaticUpdateStoppedBecauseGameFinished: "対局が終了したため自動更新を停止しました", // TODO: Translate
+  automaticUpdateStoppedBecauseGameFinished: "因對局已結束，已停止自動更新",
   updating: "更新中",
   lastUpdatedAt: "最後更新",
   result: "結果",
-  endOfGame: "終局", // TODO: Translate
+  endOfGame: "終局",
   pleaseSelectEngines: "請選擇引擎。",
   thisItemCannotBeMerged: "該項目無法被合併。",
   tryingToConnectAndLoginToCSAServer: "正在連接並登入CSA伺服器。",
@@ -799,7 +798,7 @@ export const zh_tw: Texts = {
   translationHelpNeeded: "我們正在招募翻譯人員。",
   restartRequiredAfterLocaleChange: "更改語言後，請重新啟動本程式。",
   confirmSwitchLanguage: (languageName: string) => `要將顯示語言切換為「${languageName}」嗎？`,
-  confirmSwitchToMobileMode: "スマートフォンやタブレット向けの画面に切り替えますか？", // TODO: Translate
+  confirmSwitchToMobileMode: "要切換為適用於智慧型手機和平板電腦的畫面嗎？",
   createDesktopShortcut: "在桌面建立捷徑",
   desktopShortcutCreated: "已在桌面建立捷徑。",
   areYouSureWantToResign: "確定要投了嗎？",
@@ -906,18 +905,17 @@ export const zh_tw: Texts = {
     "存在尚未保存的定跡。您確定要捨棄並關閉本程式嗎？",
   cannotOverwriteOnTheFlyBook: "以 On-the-fly 模式讀取中的定跡無法覆寫保存。",
   bookFileTooLargeForWasm: (limit: string) =>
-    `定跡ファイルが大きすぎるため開けません。新方式で開ける SBK ファイルは ${limit} までです。`, // TODO: Translate
+    `定跡檔案過大，無法開啟。新方式可開啟的 SBK 檔案上限為 ${limit}。`,
   wasmBookCrashedOnOpen:
-    "定跡ファイルを開く途中で処理が異常終了しました。メモリが不足している可能性があります。開いていた定跡はそのまま残っています。設定で定跡の処理方式を従来方式に切り替えると開ける場合があります。", // TODO: Translate
-  wasmBookCrashedAndClosed: "定跡の処理が異常終了したため、定跡を閉じました。", // TODO: Translate
-  wasmBookCrashedWhileSavingAndClosed: "定跡の保存中に処理が異常終了したため、定跡を閉じました。", // TODO: Translate
-  unsavedBookChangesWereLost: "保存していない変更は失われました。", // TODO: Translate
-  openedBookFileWasNotModified: "読み込んでいた定跡ファイルは変更されていません。", // TODO: Translate
-  savedBookFileMayBeIncomplete: (path: string) =>
-    `保存先のファイル (${path}) は途中までしか書き込まれていない可能性があります。`, // TODO: Translate
-  bookFileCouldNotBeReopenedAndClosed: "定跡ファイルを開き直せなかったため、定跡を閉じました。", // TODO: Translate
+    "開啟定跡檔案時處理異常終止。可能是記憶體不足。已開啟的定跡維持原狀。在設定中將定跡的處理方式切換為舊方式後，或許可以開啟。",
+  wasmBookCrashedAndClosed: "定跡處理異常終止，因此已關閉定跡。",
+  wasmBookCrashedWhileSavingAndClosed: "保存定跡時處理異常終止，因此已關閉定跡。",
+  unsavedBookChangesWereLost: "未保存的變更已遺失。",
+  openedBookFileWasNotModified: "原本載入的定跡檔案未被變更。",
+  savedBookFileMayBeIncomplete: (path: string) => `保存目標檔案 (${path}) 可能只寫入了一部分。`,
+  bookFileCouldNotBeReopenedAndClosed: "無法重新開啟定跡檔案，因此已關閉定跡。",
   bookFileWasSavedButCouldNotBeReopenedAndClosed:
-    "定跡ファイルは保存しましたが、開き直せなかったため定跡を閉じました。", // TODO: Translate
+    "定跡檔案已保存，但無法重新開啟，因此已關閉定跡。",
   pleaseSpecifyOtherFileName: "請指定其他檔案名稱。",
   memoryShortageOnBookConversionMayLoseUnsavedData:
     "轉換定跡資料時若記憶體不足，未保存的資料可能會遺失。",
@@ -936,15 +934,13 @@ export const zh_tw: Texts = {
   aiPerformanceMayDegrade: "AI 的效能可能會下降。",
   yourPCMayBecomeSlow: "電腦運作可能會變慢。",
   increasingItMayImproveAIPerformance: "調高此值可能會提升 AI 的效能。",
-  noPrecedents: "前例はありません。", // TODO: Translate
-  noRecordDatabaseFolders:
-    "フォルダが登録されていません。棋譜のあるフォルダを登録すると、現在の局面の前例を検索できます。", // TODO: Translate
-  recordDatabaseIsReadOnly:
-    "別の ShogiHome が棋譜データベースを更新しています。この画面では閲覧のみできます。", // TODO: Translate
-  folderAlreadyRegistered: "このフォルダは既に登録されています。", // TODO: Translate
+  noPrecedents: "沒有同局面棋譜。",
+  noRecordDatabaseFolders: "尚未登錄資料夾。登錄含有棋譜的資料夾後，即可搜尋目前局面的同局面棋譜。",
+  recordDatabaseIsReadOnly: "其他 ShogiHome 正在更新棋譜資料庫。此畫面僅供瀏覽。",
+  folderAlreadyRegistered: "此資料夾已登錄。",
   folderNotFound: "找不到資料夾。",
-  precedentPositionNotFound: "該当する局面が見つかりません。棋譜が変更された可能性があります。", // TODO: Translate
-  precedentFileNotFound: "棋譜ファイルが見つかりません。", // TODO: Translate
+  precedentPositionNotFound: "找不到相符的局面。棋譜可能已被變更。",
+  precedentFileNotFound: "找不到棋譜檔案。",
   totalNumber: (n: number) => `總計 ${n} 筆`,
   number: (n: number) => `${n} 筆`,
   tryToReloginToCSAServerNSecondsLater: (n) => `請在${n}秒後再次嘗試登入 CSA 伺服器。`,
@@ -971,17 +967,17 @@ export const zh_tw: Texts = {
   noResponseFromEnginePleaseExtendTimeout(seconds) {
     return `引擎在${seconds}秒内沒有回應。若引擎的啟動時間稍長，請在設定的「USI協定」分頁中調整引擎最長等待時間。`;
   },
-  // TODO: Translate
+
   engineCrashedAndRestarting(name) {
-    return `${name} が異常終了しました。再起動しています。`;
+    return `${name} 已異常終止，正在重新啟動。`;
   },
-  // TODO: Translate
+
   engineRestarted(name, seconds) {
-    return `${name} を再起動しました。 (${seconds}秒)`;
+    return `${name} 已重新啟動。 (${seconds}秒)`;
   },
-  // TODO: Translate
+
   failedToRestartEngine(name) {
-    return `${name} の再起動に失敗しました。`;
+    return `${name} 重新啟動失敗。`;
   },
   stableVersionReleased(version: string) {
     return `安定版 ${version} 已經發布！`;
@@ -1029,11 +1025,9 @@ export const zh_tw: Texts = {
     return `設定檔 ${path} 已損壞，無法讀取。損壞的檔案已移至 ${backupPath}，將使用預設設定。`;
   },
   areYouSureWantToRemoveRecordDatabaseFolder: (path: string) =>
-    `フォルダ ${path} の登録を解除しますか？このフォルダのインデクスは削除されます (棋譜ファイルは削除されません)。`, // TODO: Translate
-  folderIsInsideRegisteredFolder: (path: string) =>
-    `登録済みのフォルダ ${path} の中にあるため登録できません。`, // TODO: Translate
+    `要取消登錄資料夾 ${path} 嗎？此資料夾的索引將被刪除 (棋譜檔案不會被刪除)。`,
+  folderIsInsideRegisteredFolder: (path: string) => `位於已登錄的資料夾 ${path} 內，因此無法登錄。`,
   folderContainsRegisteredFolders: (paths: string) =>
-    // TODO: Translate
-    `登録済みのフォルダ (${paths}) を含んでいます。それらの登録を解除して、このフォルダを登録しますか？`,
-  nGames: (n: number) => `${n}局`, // TODO: Translate
+    `包含已登錄的資料夾 (${paths})。要取消登錄它們，並登錄此資料夾嗎？`,
+  nGames: (n: number) => `${n}局`,
 };
