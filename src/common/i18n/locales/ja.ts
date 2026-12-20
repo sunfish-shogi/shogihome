@@ -485,6 +485,8 @@ export const ja: Texts = {
   defaultValue: "既定値",
   freeTextUnsafe: "自由入力(非推奨)",
   noEngineRegistered: "エンジンが登録されていません。",
+  noAvailableEngineDoYouWantToOpenEngineManagement:
+    "利用可能なエンジンがありません。エンジン管理画面を開きますか？",
   duplicate: "複製",
   add: "追加",
   addFromFile: "ファイルから追加",

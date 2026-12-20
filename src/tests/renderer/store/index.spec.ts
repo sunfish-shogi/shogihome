@@ -599,6 +599,46 @@ describe("store/index", () => {
     );
   });
 
+  it("showNoAvailableEngineConfirmation/cancel", () => {
+    const store = createStore();
+    store.showAnalysisDialog();
+    store.showNoAvailableEngineConfirmation();
+    expect(useConfirmationStore().message).toBe(
+      "利用可能なエンジンがありません。エンジン管理画面を開きますか？",
+    );
+    useConfirmationStore().cancel();
+    expect(store.appState).toBe(AppState.ANALYSIS_DIALOG);
+  });
+
+  it("showNoAvailableEngineConfirmation/ok", () => {
+    const store = createStore();
+    store.showAnalysisDialog();
+    store.showNoAvailableEngineConfirmation();
+    useConfirmationStore().ok();
+    expect(store.appState).toBe(AppState.USI_ENGINES_DIALOG);
+  });
+
+  it("showNoAvailableEngineConfirmation/researchDialog", () => {
+    const store = createStore();
+    store.showResearchDialog();
+    store.showNoAvailableEngineConfirmation();
+    useConfirmationStore().cancel();
+    expect(store.researchState).toBe(ResearchState.STARTUP_DIALOG);
+    store.showNoAvailableEngineConfirmation();
+    useConfirmationStore().ok();
+    expect(store.researchState).toBe(ResearchState.IDLE);
+    expect(store.appState).toBe(AppState.USI_ENGINES_DIALOG);
+  });
+
+  it("showNoAvailableEngineConfirmation/researchDialogInNonNormalState", () => {
+    const store = createStore();
+    store.showAnalysisDialog();
+    store.showResearchDialog();
+    store.showNoAvailableEngineConfirmation();
+    expect(useConfirmationStore().message).toBeUndefined();
+    expect(store.researchState).toBe(ResearchState.STARTUP_DIALOG);
+  });
+
   it("resetRecord", async () => {
     mockAPI.showOpenRecordDialog.mockResolvedValueOnce("/test/sample.csa");
     mockAPI.openRecord.mockResolvedValueOnce(

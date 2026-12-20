@@ -494,6 +494,7 @@ export const zh_tw: Texts = {
   defaultValue: "預設値",
   freeTextUnsafe: "自由輸入（不建議）",
   noEngineRegistered: "尚未登錄引擎。",
+  noAvailableEngineDoYouWantToOpenEngineManagement: "沒有可用的引擎。要開啟引擎管理嗎？",
   duplicate: "複製",
   add: "追加",
   addFromFile: "從檔案新增",

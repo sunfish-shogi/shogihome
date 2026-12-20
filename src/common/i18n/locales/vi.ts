@@ -499,6 +499,8 @@ export const vi: Texts = {
   defaultValue: "Giá trị mặc định",
   freeTextUnsafe: "Nhập tự do (không hỗ trợ)",
   noEngineRegistered: "Không có phần mềm",
+  noAvailableEngineDoYouWantToOpenEngineManagement:
+    "Không có phần mềm nào khả dụng. Bạn có muốn mở Quản lý phần mềm không?",
   duplicate: "Sao chép",
   add: "Thêm",
   addFromFile: "Thêm từ tệp",

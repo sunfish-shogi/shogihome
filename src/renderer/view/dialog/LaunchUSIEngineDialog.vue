@@ -57,6 +57,9 @@ busyState.retain();
 onMounted(async () => {
   try {
     engines.value = await api.loadUSIEngines();
+    if (engines.value.engineList.length === 0) {
+      store.showNoAvailableEngineConfirmation();
+    }
   } catch (e) {
     useErrorStore().add(e);
     store.destroyModalDialog();

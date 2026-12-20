@@ -178,6 +178,9 @@ onMounted(async () => {
     settings.value = await api.loadNextMoveGenerationSettings();
     engines.value = await api.loadUSIEngines();
     engineURI.value = settings.value.usi?.uri || "";
+    if (engines.value.engineList.length === 0) {
+      store.showNoAvailableEngineConfirmation();
+    }
   } catch (e) {
     useErrorStore().add(e);
     store.destroyModalDialog();

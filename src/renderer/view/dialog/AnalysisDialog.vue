@@ -221,6 +221,9 @@ onMounted(async () => {
         jkf: sf.includes(RecordFileFormat.JKF),
       };
     }
+    if (engines.value.engineList.length === 0) {
+      store.showNoAvailableEngineConfirmation();
+    }
   } catch (e) {
     useErrorStore().add(e);
     store.destroyModalDialog();

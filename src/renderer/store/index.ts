@@ -464,6 +464,30 @@ class Store {
     }
   }
 
+  /**
+   * 利用可能なエンジンが無い場合に、エンジン管理画面を開くかどうかを確認する。
+   * OK の場合は現在のダイアログを閉じてエンジン管理画面を開く。キャンセルの場合は何もしない。
+   * エンジン管理画面を開けない場合は確認を表示しない。
+   */
+  showNoAvailableEngineConfirmation(): void {
+    // 検討ダイアログは対局中などにも開けるが、その場合はエンジン管理画面を開けない。
+    if (this._researchState === ResearchState.STARTUP_DIALOG && this.appState !== AppState.NORMAL) {
+      return;
+    }
+    this.showConfirmation({
+      message: t.noAvailableEngineDoYouWantToOpenEngineManagement,
+      onOk: () => {
+        // 検討ダイアログは appState ではなく researchState で管理されている。
+        if (this._researchState === ResearchState.STARTUP_DIALOG) {
+          this.closeResearchDialog();
+        } else {
+          this.destroyModalDialog();
+        }
+        this.showUsiEngineManagementDialog();
+      },
+    });
+  }
+
   showRecordFileHistoryDialog(): void {
     if (this.appState === AppState.NORMAL) {
       this._appState = AppState.RECORD_FILE_HISTORY_DIALOG;
