@@ -134,6 +134,9 @@ onMounted(async () => {
     if (isNative()) {
       machineSpec.value = await api.getMachineSpec();
     }
+    if (engines.value.engineList.length === 0) {
+      store.showNoAvailableEngineConfirmation();
+    }
   } catch (e) {
     useErrorStore().add(e);
     store.destroyModalDialog();

@@ -475,6 +475,7 @@ export type Texts = {
   defaultValue: string;
   freeTextUnsafe: string;
   noEngineRegistered: string;
+  noAvailableEngineDoYouWantToOpenEngineManagement: string;
   duplicate: string;
   add: string;
   addFromFile: string;

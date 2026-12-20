@@ -65,6 +65,9 @@ onMounted(async () => {
     mateSearchSettings.value = await api.loadMateSearchSettings();
     engines.value = await api.loadUSIEngines();
     engineURI.value = mateSearchSettings.value.usi?.uri || "";
+    if (engines.value.engineList.length === 0) {
+      store.showNoAvailableEngineConfirmation();
+    }
   } catch (e) {
     useErrorStore().add(e);
     store.destroyModalDialog();

@@ -485,6 +485,8 @@ export const en: Texts = {
   defaultValue: "Default Value",
   freeTextUnsafe: "Free Text (Unsafe)",
   noEngineRegistered: "No engine",
+  noAvailableEngineDoYouWantToOpenEngineManagement:
+    "No engines are available. Do you want to open Engine Management?",
   duplicate: "Copy",
   add: "Add",
   addFromFile: "Add from File",
