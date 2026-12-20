@@ -12,6 +12,14 @@ switch (target) {
     }
     config.win.target = "portable";
     break;
+  case "archive":
+    if (process.platform !== "win32") {
+      throw new Error("Archive build is only supported on Windows.");
+    }
+    // インストールせずに使うアーカイブ版。展開したディレクトリ (dist/win-unpacked) を
+    // scripts/archive.mjs が zip にまとめる。ポータブル版とは違い、インストーラー版と同じ動作になる。
+    config.win.target = "dir";
+    break;
   case "appx":
     if (process.platform !== "win32") {
       throw new Error("AppX build is only supported on Windows.");
