@@ -129,6 +129,14 @@
                 formatRelativeTime(session.lastReceived.timeMs, updatedMs)
               }})
             </div>
+            <div v-if="session.moveRTT">
+              <span class="key">RTT:</span>
+              {{ session.moveRTT.lastMs }} ms
+              <span class="timestamp"
+                >(avg {{ Math.round(session.moveRTT.totalMs / session.moveRTT.count) }} ms / max
+                {{ session.moveRTT.maxMs }} ms, n={{ session.moveRTT.count }})</span
+              >
+            </div>
             <div class="row">
               <button @click="openCSAPrompt(session)">{{ t.openPrompt }}</button>
               <button @click="closeCSA(session)">{{ t.forceClose }}</button>

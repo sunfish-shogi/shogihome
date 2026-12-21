@@ -911,6 +911,59 @@ describe("background/csa/client", () => {
     });
   });
 
+  it("moveRTT", async () => {
+    vi.useFakeTimers();
+    try {
+      const client = new Client(123, csaServerSettings, log4js.getLogger());
+      bindHandlers(client);
+      client.login();
+      const socketHandlers = mockSocket.mock.calls[0][2];
+      socketHandlers.onConnect();
+      socketHandlers.onRead("LOGIN:TestPlayer OK");
+      for (const line of mockGameSummary) {
+        socketHandlers.onRead(line);
+      }
+      client.agree("20150505-CSA25-3-5-7");
+      socketHandlers.onRead("START:20150505-CSA25-3-5-7");
+      expect(client.moveRTT).toBeUndefined();
+
+      // 相手の指し手は計測対象外
+      vi.advanceTimersByTime(5000);
+      socketHandlers.onRead("+7776FU,T5");
+      expect(client.moveRTT).toBeUndefined();
+
+      client.doMove("-3334FU");
+      vi.advanceTimersByTime(80);
+      socketHandlers.onRead("-3334FU,T1");
+      expect(client.moveRTT).toStrictEqual({ lastMs: 80, totalMs: 80, maxMs: 80, count: 1 });
+
+      socketHandlers.onRead("+2726FU,T3");
+      client.doMove("-8384FU");
+      vi.advanceTimersByTime(240);
+      socketHandlers.onRead("-8384FU,T1");
+      expect(client.moveRTT).toStrictEqual({ lastMs: 240, totalMs: 320, maxMs: 240, count: 2 });
+
+      socketHandlers.onRead("+2625FU,T3");
+      client.doMove("-8485FU");
+      vi.advanceTimersByTime(40);
+      socketHandlers.onRead("-8485FU,T1");
+      expect(client.moveRTT).toStrictEqual({ lastMs: 40, totalMs: 360, maxMs: 240, count: 3 });
+
+      // 次の対局でリセットされる
+      socketHandlers.onRead("%TORYO,T1");
+      socketHandlers.onRead("#RESIGN");
+      socketHandlers.onRead("#WIN");
+      for (const line of mockGameSummary) {
+        socketHandlers.onRead(line);
+      }
+      client.agree("20150505-CSA25-3-5-7");
+      socketHandlers.onRead("START:20150505-CSA25-3-5-7");
+      expect(client.moveRTT).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("errorOfStartPosition", async () => {
     const client = new Client(123, csaServerSettings, log4js.getLogger());
     const clientHandlers = bindHandlers(client);

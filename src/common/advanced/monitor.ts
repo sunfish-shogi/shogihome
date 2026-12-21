@@ -40,6 +40,16 @@ export type USISessionState = {
   closed: boolean;
 };
 
+/**
+ * 自分の指し手を送信してからサーバーのエコーを受信するまでの時間の統計 (対局ごとにリセット)
+ */
+export type CSAMoveRTTStats = {
+  lastMs: number;
+  totalMs: number;
+  maxMs: number;
+  count: number;
+};
+
 export type CSASessionState = {
   sessionID: number;
   host: string;
@@ -51,6 +61,7 @@ export type CSASessionState = {
   lastSent?: Command;
   createdMs: number;
   loggedInMs?: number;
+  moveRTT?: CSAMoveRTTStats;
   updatedMs: number;
   closed: boolean;
 };
