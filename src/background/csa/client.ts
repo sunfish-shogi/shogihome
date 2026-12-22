@@ -241,7 +241,7 @@ export class Client {
       }
     }
     this.send(command);
-    this.moveSentMs = Date.now();
+    this.moveSentMs = performance.now();
   }
 
   resign(): void {
@@ -608,7 +608,7 @@ export class Client {
     if (this.moveSentMs === undefined) {
       return;
     }
-    const rtt = Date.now() - this.moveSentMs;
+    const rtt = Math.round(performance.now() - this.moveSentMs);
     this.moveSentMs = undefined;
     const stats = this._moveRTT || { lastMs: 0, totalMs: 0, maxMs: 0, count: 0 };
     stats.lastMs = rtt;
