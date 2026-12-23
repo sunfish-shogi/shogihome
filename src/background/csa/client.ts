@@ -18,7 +18,7 @@ import {
   newCommand,
   CommandType,
 } from "@/common/advanced/command.js";
-import { CSAMoveRTTStats } from "@/common/advanced/monitor.js";
+import { CSARTTStats } from "@/common/advanced/monitor.js";
 
 type GameSummaryCallback = (gameSummary: CSAGameSummary) => void;
 type RejectCallback = () => void;
@@ -71,8 +71,10 @@ export class Client {
   private _createdMs: number = Date.now();
   private _loggedInMs?: number;
   private blankLinePingTimeout: NodeJS.Timeout | null = null;
+  private loginSentMs?: number;
   private moveSentMs?: number;
-  private _moveRTT?: CSAMoveRTTStats;
+  private pingSentMs?: number;
+  private _rtt?: CSARTTStats;
 
   constructor(
     private _sessionID: number,
@@ -112,8 +114,8 @@ export class Client {
     return this._loggedInMs;
   }
 
-  get moveRTT(): CSAMoveRTTStats | undefined {
-    return this._moveRTT && { ...this._moveRTT };
+  get rtt(): CSARTTStats | undefined {
+    return this._rtt && { ...this._rtt };
   }
 
   on(event: "gameSummary", callback: GameSummaryCallback): this;
@@ -297,6 +299,7 @@ export class Client {
       suffix = " x1";
     }
     this.send(`LOGIN ${this.settings.id} ${this.settings.password}${suffix}`);
+    this.loginSentMs = performance.now();
   }
 
   private onConnectionError(e: Error): void {
@@ -357,6 +360,9 @@ export class Client {
     this.commandCallback?.(this._lastReceived);
     this.logger.info("sid=%d: < %s", this.sessionID, command);
     if (command === "") {
+      // 空行 Ping への応答
+      this.updateRTT(this.pingSentMs);
+      this.pingSentMs = undefined;
       return;
     }
     if (this.state === State.GAME_SUMMARY) {
@@ -389,6 +395,8 @@ export class Client {
   }
 
   private onLoginOK(): void {
+    this.updateRTT(this.loginSentMs);
+    this.loginSentMs = undefined;
     this._loggedInMs = Date.now();
     this.logger.info("sid=%d: login ok", this.sessionID);
     this._state = State.WAITING_GAME_SUMMARY;
@@ -569,8 +577,6 @@ export class Client {
 
   private onStart(): void {
     this._state = State.PLAYING;
-    this.moveSentMs = undefined;
-    this._moveRTT = undefined;
     this.startCallback?.(this.playerStates);
   }
 
@@ -590,7 +596,8 @@ export class Client {
 
   private onMoveWithColor(command: string, color: Color): void {
     if (color === this.gameSummary.myColor) {
-      this.updateMoveRTT();
+      this.updateRTT(this.moveSentMs);
+      this.moveSentMs = undefined;
     }
     // NOTICE: 消費時間は CSA 棋譜形式に準拠するため常に秒であり、Time_Unit の影響を受けない。
     //         CSA V3 ではミリ秒を表現するために小数を使用できる。
@@ -604,18 +611,17 @@ export class Client {
     this.moveCallback?.(command, this.playerStates);
   }
 
-  private updateMoveRTT(): void {
-    if (this.moveSentMs === undefined) {
+  private updateRTT(sentMs: number | undefined): void {
+    if (sentMs === undefined) {
       return;
     }
-    const rtt = Math.round(performance.now() - this.moveSentMs);
-    this.moveSentMs = undefined;
-    const stats = this._moveRTT || { lastMs: 0, totalMs: 0, maxMs: 0, count: 0 };
+    const rtt = Math.round(performance.now() - sentMs);
+    const stats = this._rtt || { lastMs: 0, totalMs: 0, maxMs: 0, count: 0 };
     stats.lastMs = rtt;
     stats.totalMs += rtt;
     stats.maxMs = Math.max(stats.maxMs, rtt);
     stats.count++;
-    this._moveRTT = stats;
+    this._rtt = stats;
   }
 
   private updateTime(color: Color, elapsedMs: number): void {
@@ -697,6 +703,7 @@ export class Client {
     this.blankLinePingTimeout = setTimeout(
       () => {
         this.send("");
+        this.pingSentMs = performance.now();
       },
       (lastSent === ""
         ? this.settings.blankLinePing.interval

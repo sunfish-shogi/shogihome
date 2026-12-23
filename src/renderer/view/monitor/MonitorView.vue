@@ -129,12 +129,12 @@
                 formatRelativeTime(session.lastReceived.timeMs, updatedMs)
               }})
             </div>
-            <div v-if="session.moveRTT">
+            <div v-if="session.rtt">
               <span class="key">RTT:</span>
-              {{ session.moveRTT.lastMs }} ms
+              {{ session.rtt.lastMs }} ms
               <span class="timestamp"
-                >(avg {{ Math.round(session.moveRTT.totalMs / session.moveRTT.count) }} ms / max
-                {{ session.moveRTT.maxMs }} ms, n={{ session.moveRTT.count }})</span
+                >(avg {{ Math.round(session.rtt.totalMs / session.rtt.count) }} ms / max
+                {{ session.rtt.maxMs }} ms, n={{ session.rtt.count }})</span
               >
             </div>
             <div class="row">

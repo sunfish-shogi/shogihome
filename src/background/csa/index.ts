@@ -114,7 +114,7 @@ export function collectSessionStates(): CSASessionState[] {
       lastSent: client.lastSent,
       createdMs: client.createdMs,
       loggedInMs: client.loggedInMs,
-      moveRTT: client.moveRTT,
+      rtt: client.rtt,
       updatedMs: Date.now(),
       closed: client.state === State.WAITING_CLOSE || client.state === State.CLOSED,
     }))
