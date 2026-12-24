@@ -907,6 +907,8 @@ export const zh_tw: Texts = {
   cannotOverwriteOnTheFlyBook: "以 On-the-fly 模式讀取中的定跡無法覆寫保存。",
   bookFileTooLargeForWasm: (limit: string) =>
     `定跡檔案過大，無法開啟。新方式可開啟的 SBK 檔案上限為 ${limit}。`,
+  bookFileTooLargeToConvert: (limit: string) =>
+    `定跡ファイルが大きすぎるため変換できません。新方式で変換できるやねうら王形式のファイルは ${limit} までです。`, // TODO: Translate
   wasmBookCrashedOnOpen:
     "開啟定跡檔案時處理異常終止。可能是記憶體不足。已開啟的定跡維持原狀。在設定中將定跡的處理方式切換為舊方式後，或許可以開啟。",
   wasmBookCrashedAndClosed: "定跡處理異常終止，因此已關閉定跡。",

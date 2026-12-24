@@ -930,6 +930,8 @@ export const vi: Texts = {
   cannotOverwriteOnTheFlyBook: "Không thể ghi đè lên sách đang sử dụng chế độ On-the-fly.",
   bookFileTooLargeForWasm: (limit: string) =>
     `Tệp định thức quá lớn nên không thể mở. Phương thức mới chỉ mở được tệp SBK tối đa ${limit}.`,
+  bookFileTooLargeToConvert: (limit: string) =>
+    `定跡ファイルが大きすぎるため変換できません。新方式で変換できるやねうら王形式のファイルは ${limit} までです。`, // TODO: Translate
   wasmBookCrashedOnOpen:
     "Quá trình xử lý đã dừng đột ngột khi mở tệp định thức. Có thể do thiếu bộ nhớ. Định thức đang mở vẫn được giữ nguyên. Chuyển phương thức xử lý định thức sang Phương thức cũ trong cài đặt có thể giúp mở được.",
   wasmBookCrashedAndClosed:

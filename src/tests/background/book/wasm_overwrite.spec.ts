@@ -3,6 +3,7 @@
 import events from "node:events";
 import fs from "node:fs";
 import path from "node:path";
+import { Writable } from "node:stream";
 import {
   clearBook,
   getBookInfo,
@@ -135,6 +136,41 @@ describe.each(cases)("background/book overwrite (backend=wasm, format=$format)",
     vi.restoreAllMocks();
     await openBook(defaultBookSession, target, { forceOnTheFly: true, backend: "wasm" });
     expect(await usis()).toContain("9g9f");
+  });
+
+  // Windows や macOS では、大文字と小文字だけが違うパスも同じファイルを指す
+  it("path that differs only in case", async () => {
+    const expected = path.join(dir, `expected${path.extname(target)}`);
+    await saveBook(defaultBookSession, expected);
+    const other = path.join(dir, `Overwrite${path.extname(target)}`);
+    const caseSensitive = !fs.existsSync(other);
+    if (caseSensitive) {
+      // 大文字と小文字を区別する環境では、ハードリンクと fs.realpathSync.native のモックで再現する
+      fs.linkSync(target, other);
+      const realpath = fs.realpathSync.native;
+      vi.spyOn(fs.realpathSync, "native").mockImplementation(((p: string) =>
+        realpath(p === other ? target : p)) as typeof fs.realpathSync.native);
+    }
+    try {
+      // 書き出しに失敗しても、元のファイルは変更されない
+      const store = vi
+        .spyOn(c.wasm.prototype, "store")
+        .mockImplementation(async (_: unknown, output: Writable) => {
+          await events.once(output, "ready");
+          throw new Error("test error");
+        });
+      await expect(saveBook(defaultBookSession, other)).rejects.toThrow("test error");
+      expect(fs.readFileSync(target)).toEqual(original);
+      store.mockRestore();
+      await saveBook(defaultBookSession, other);
+      // 別のファイルに保存した場合と同じ内容になる
+      expect(fs.readFileSync(target)).toEqual(fs.readFileSync(expected));
+      expect(tempFiles()).toEqual([]);
+    } finally {
+      if (caseSensitive) {
+        fs.rmSync(other, { force: true });
+      }
+    }
   });
 
   // 書き出し中の一時ファイルは所有者だけが読み書きできる

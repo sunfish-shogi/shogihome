@@ -229,6 +229,9 @@ WebAssembly 版では、On-the-fly モードで開いているファイルにも
 JavaScript 版は従来どおり上書き保存できない (`cannotOverwriteOnTheFlyBook`)。
 in-memory モードは元のファイルを読まないため、従来どおり直接上書きする。
 
+保存先が開いているファイルかどうかは、OS の機能で正規化したパスで比べる (`index.ts` の `isSameFile`)。
+Windows と macOS では、大文字と小文字だけが違うパスも同じファイルとして扱う必要があるため。
+
 On-the-fly モードでは元のファイルを読みながら書き出すため、次の手順で置き換える (`index.ts` の `overwriteWasmBook`)。
 
 1. 元のファイルと同じフォルダーの一時ファイル (`.<ファイル名>.<乱数>.tmp`) に書き出す。
@@ -259,6 +262,9 @@ WebAssembly のインスタンスの中で行う (JavaScript 側には全ての�
 
 - SBK 形式 → やねうら王形式: 全ての局面 (`loadSbkBook` と同じく、ルート局面から指し手をたどった結果) に
   編集内容を統合し、局面順に書き出す。JavaScript 版とバイト単位で同じ結果になる。
+- やねうら王形式 → 他の形式: On-the-fly モードでもファイル全体を WebAssembly のメモリに読み込むため、
+  変換できるファイルの大きさは in-memory モードと同じく 1 GiB までとする。
+  これを超える場合は、保存先のファイルを作る前にエラーにする (`bookFileTooLargeToConvert`)。
 - やねうら王形式 → SBK 形式: 全ての局面 (On-the-fly モードではファイル全体を読み込む) に編集内容を統合し、
   空の SBK に追加した結果を書き出す (SBK 形式の保存と同じ書き出し方)。JavaScript 版は in-memory モードの
   SBK 形式の書き出し方を使うため、State の ID や順序が異なる。どちらも読み込んだ内容は同じになる。
