@@ -40,6 +40,20 @@ export type USISessionState = {
   closed: boolean;
 };
 
+/**
+ * CSA サーバーとの往復時間 (RTT) の統計 (セッション全体で累積)
+ * 次の応答までの時間を計測する。
+ * - LOGIN を送信してから LOGIN:... OK を受信するまで
+ * - 自分の指し手を送信してからサーバーのエコーを受信するまで
+ * - 空行 Ping を送信してから空行を受信するまで (サーバー側の待ち時間を含む)
+ */
+export type CSARTTStats = {
+  lastMs: number;
+  totalMs: number;
+  maxMs: number;
+  count: number;
+};
+
 export type CSASessionState = {
   sessionID: number;
   host: string;
@@ -51,6 +65,7 @@ export type CSASessionState = {
   lastSent?: Command;
   createdMs: number;
   loggedInMs?: number;
+  rtt?: CSARTTStats;
   updatedMs: number;
   closed: boolean;
 };

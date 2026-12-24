@@ -911,6 +911,74 @@ describe("background/csa/client", () => {
     });
   });
 
+  it("rtt", async () => {
+    vi.useFakeTimers();
+    try {
+      const client = new Client(
+        123,
+        { ...csaServerSettings, blankLinePing: { initialDelay: 40, interval: 60 } },
+        log4js.getLogger(),
+      );
+      bindHandlers(client);
+      client.login();
+      const socketHandlers = mockSocket.mock.calls[0][2];
+      expect(client.rtt).toBeUndefined();
+
+      // LOGIN
+      socketHandlers.onConnect();
+      vi.advanceTimersByTime(100);
+      socketHandlers.onRead("LOGIN:TestPlayer OK");
+      expect(client.rtt).toStrictEqual({ lastMs: 100, totalMs: 100, maxMs: 100, count: 1 });
+
+      // 空行 Ping
+      vi.advanceTimersByTime(40 * 1e3);
+      expect(mockSocket.prototype.write).lastCalledWith("");
+      vi.advanceTimersByTime(300);
+      socketHandlers.onRead("");
+      expect(client.rtt).toStrictEqual({ lastMs: 300, totalMs: 400, maxMs: 300, count: 2 });
+
+      // Ping を送っていないときに受信した空行は計測対象外
+      socketHandlers.onRead("");
+      expect(client.rtt).toStrictEqual({ lastMs: 300, totalMs: 400, maxMs: 300, count: 2 });
+
+      for (const line of mockGameSummary) {
+        socketHandlers.onRead(line);
+      }
+      client.agree("20150505-CSA25-3-5-7");
+      socketHandlers.onRead("START:20150505-CSA25-3-5-7");
+
+      // 相手の指し手は計測対象外
+      vi.advanceTimersByTime(5000);
+      socketHandlers.onRead("+7776FU,T5");
+      expect(client.rtt).toStrictEqual({ lastMs: 300, totalMs: 400, maxMs: 300, count: 2 });
+
+      // 自分の指し手
+      client.doMove("-3334FU");
+      vi.advanceTimersByTime(80);
+      socketHandlers.onRead("-3334FU,T1");
+      expect(client.rtt).toStrictEqual({ lastMs: 80, totalMs: 480, maxMs: 300, count: 3 });
+
+      socketHandlers.onRead("+2726FU,T3");
+      client.doMove("-8384FU");
+      vi.advanceTimersByTime(500);
+      socketHandlers.onRead("-8384FU,T1");
+      expect(client.rtt).toStrictEqual({ lastMs: 500, totalMs: 980, maxMs: 500, count: 4 });
+
+      // 対局が終わってもリセットしない
+      socketHandlers.onRead("%TORYO,T1");
+      socketHandlers.onRead("#RESIGN");
+      socketHandlers.onRead("#WIN");
+      for (const line of mockGameSummary) {
+        socketHandlers.onRead(line);
+      }
+      client.agree("20150505-CSA25-3-5-7");
+      socketHandlers.onRead("START:20150505-CSA25-3-5-7");
+      expect(client.rtt).toStrictEqual({ lastMs: 500, totalMs: 980, maxMs: 500, count: 4 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("errorOfStartPosition", async () => {
     const client = new Client(123, csaServerSettings, log4js.getLogger());
     const clientHandlers = bindHandlers(client);
