@@ -327,7 +327,11 @@ export class RecordIndexService {
         root.state = RecordIndexRootState.IDLE;
       }
     }
+    // roots.json を読めない場合も検索できるように、前回の登録情報で開き直してから読み直す
     this.closeIndexes();
+    for (const root of this.roots) {
+      this.openIndex(root);
+    }
     this.reloadRoots();
     this.startLockTimer();
     this.emitStatus();

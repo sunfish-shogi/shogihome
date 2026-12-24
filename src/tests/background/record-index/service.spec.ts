@@ -57,6 +57,17 @@ function newService(baseDir: string, extra?: Partial<ServiceOptions>) {
   return { service, statuses };
 }
 
+/** 指定したファイルだけを一時的に読めなくする */
+function mockReadError(target: string) {
+  const readFileSync = fs.readFileSync;
+  return vi.spyOn(fs, "readFileSync").mockImplementation(((file: string, ...args: unknown[]) => {
+    if (file === target) {
+      throw Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" });
+    }
+    return (readFileSync as (...args: unknown[]) => unknown)(file, ...args);
+  }) as typeof fs.readFileSync);
+}
+
 const AFTER_7G7F = "lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w - 1";
 
 describe("record-index/service", () => {
@@ -380,9 +391,18 @@ describe("record-index/service", () => {
       second.start();
       expect(second.writable).toBe(true);
       const { generation } = readLatestManifest(manifestPath)!;
-      // ロックを更新する時に気付いて読み取り専用になる
-      vi.advanceTimersByTime(5000);
-      expect(first.writable).toBe(false);
+      // ロックを更新する時に気付いて読み取り専用になる。
+      // その時に roots.json を読めなくても、前回の登録情報で検索できる。
+      const mock = mockReadError(path.join(dirs.index, "roots.json"));
+      try {
+        vi.advanceTimersByTime(5000);
+        expect(first.writable).toBe(false);
+        expect(first.getStatus().roots).toEqual([expect.objectContaining({ id, gameCount: 1 })]);
+        const summary = await first.search("tab", InitialPositionSFEN.STANDARD);
+        expect(summary).toMatchObject({ total: 1 });
+      } finally {
+        mock.mockRestore();
+      }
       expect(statuses[statuses.length - 1].writable).toBe(false);
       expect(first.addRoot(dirs.base, defaultRecordIndexRootOptions)).toEqual({
         ok: false,
@@ -467,18 +487,10 @@ describe("record-index/service", () => {
     await first.waitForIdle();
     await first.close();
     const content = fs.readFileSync(rootsFile, "utf-8");
-    const readFileSync = fs.readFileSync;
-    const mockReadError = () =>
-      vi.spyOn(fs, "readFileSync").mockImplementation(((file: string, ...args: unknown[]) => {
-        if (file === rootsFile) {
-          throw Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" });
-        }
-        return (readFileSync as (...args: unknown[]) => unknown)(file, ...args);
-      }) as typeof fs.readFileSync);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
     const second = newService(dirs.index).service;
     const third = newService(dirs.index).service;
-    let mock = mockReadError();
+    let mock = mockReadError(rootsFile);
     try {
       // 読めない間は読み取り専用になり、登録情報を上書きしない
       second.start();
@@ -497,7 +509,7 @@ describe("record-index/service", () => {
       // 読み取り専用の側は、読み直せない間も前回の内容を保つ
       third.start();
       expect(third.getStatus().roots).toHaveLength(1);
-      mock = mockReadError();
+      mock = mockReadError(rootsFile);
       expect(third.getStatus().roots).toEqual([expect.objectContaining({ gameCount: 1 })]);
     } finally {
       mock.mockRestore();
