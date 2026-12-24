@@ -746,6 +746,40 @@ describe("record-index/update", () => {
     }
   });
 
+  it.skipIf(process.platform === "win32")(
+    "files specified through symbolic links are updated by the next quick scan if they cannot be read",
+    async () => {
+      const dirs = newDirs();
+      writeFile(dirs.root, "d/a.kif", kif(0, 0));
+      writeFile(dirs.root, "e/b.kif", kif(0, 0));
+      fs.symlinkSync(path.join(dirs.root, "d"), path.join(dirs.root, "link"));
+      const { index } = RootIndex.open(dirs.index, versions);
+      try {
+        await updateRoot(options(dirs.root, index));
+        const { directories } = index.manifest;
+        writeFile(dirs.root, "link/a.kif", kif(1, 0));
+        const spy = vi
+          .spyOn(fs.promises, "realpath")
+          .mockRejectedValue(Object.assign(new Error("EBUSY"), { code: "EBUSY" }));
+        try {
+          await updateRoot(options(dirs.root, index, { files: new Set(["link/a.kif"]) }));
+        } finally {
+          spy.mockRestore();
+        }
+        expect(searchPaths(index, AFTER_7G7F)).toEqual(["d/a.kif", "e/b.kif"]);
+        expect(await updateRoot(options(dirs.root, index, { quick: true }))).toEqual({
+          added: 1,
+          removed: 1,
+          errors: 0,
+        });
+        expect(searchPaths(index, AFTER_7G7F)).toEqual(["e/b.kif"]);
+        expect({ ...index.manifest.directories }).toEqual({ ...directories });
+      } finally {
+        index.close();
+      }
+    },
+  );
+
   it.skipIf(process.platform === "win32")("files specified through symbolic links", async () => {
     const dirs = newDirs();
     writeFile(dirs.root, "d/a.kif", kif(0, 0));

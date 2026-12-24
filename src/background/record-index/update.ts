@@ -180,11 +180,12 @@ async function updateFiles(options: UpdateOptions, relPaths: Set<string>): Promi
       // 一時的に読めない場合は前回の内容を残す。上書き保存ではディレクトリの mtime が変わらないため、
       // 次の簡易スキャンで必ず列挙するように印を付ける (名前の大文字と小文字が違う可能性がある)
       const dir = dirOf(relPath).toLowerCase();
-      for (const relDir of Object.keys(directories)) {
-        if (relDir.toLowerCase() === dir) {
-          directories[relDir] = UNAVAILABLE_DIRECTORY_MTIME;
-          hasUnavailable = true;
-        }
+      const relDirs = Object.keys(directories);
+      const matched = relDirs.filter((relDir) => relDir.toLowerCase() === dir);
+      // シンボリックリンクを通したパスなどで実際のディレクトリが分からない場合は、全てのディレクトリに印を付ける
+      for (const relDir of matched.length > 0 ? matched : relDirs) {
+        directories[relDir] = UNAVAILABLE_DIRECTORY_MTIME;
+        hasUnavailable = true;
       }
       continue;
     }
