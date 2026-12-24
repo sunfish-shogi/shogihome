@@ -156,7 +156,8 @@ async function indexScannedFile(
 
 /**
  * 指定したファイルだけを更新する。他のファイルの変更は反映しない。
- * スキャンはしないため、ディレクトリの表とスキャンの日時は変更しない。
+ * スキャンはしないため、スキャンの日時は変更しない。
+ * ディレクトリの表も、一時的に読めなかったファイルのディレクトリを除いて変更しない。
  */
 async function updateFiles(options: UpdateOptions, relPaths: Set<string>): Promise<UpdateResult> {
   const { index } = options;
@@ -165,12 +166,26 @@ async function updateFiles(options: UpdateOptions, relPaths: Set<string>): Promi
   const files = new Map<string, ScannedFile>();
   /** 古い棋譜やエラーを取り除く相対パス */
   const targets = new Set<string>();
+  // ディレクトリ名に "__proto__" などがあっても自身のプロパティになるように、プロトタイプの無いオブジェクトを使う
+  const directories: Record<string, string> = Object.assign(
+    Object.create(null),
+    index.manifest.directories,
+  );
+  let hasUnavailable = false;
   for (const relPath of relPaths) {
     let file: ScannedFile | undefined;
     try {
       file = await scanFile(options.rootPath, relPath, options.extensions);
     } catch {
-      // 一時的に読めない場合は前回の内容を残し、次のスキャンに任せる
+      // 一時的に読めない場合は前回の内容を残す。上書き保存ではディレクトリの mtime が変わらないため、
+      // 次の簡易スキャンで必ず列挙するように印を付ける (名前の大文字と小文字が違う可能性がある)
+      const dir = dirOf(relPath).toLowerCase();
+      for (const relDir of Object.keys(directories)) {
+        if (relDir.toLowerCase() === dir) {
+          directories[relDir] = UNAVAILABLE_DIRECTORY_MTIME;
+          hasUnavailable = true;
+        }
+      }
       continue;
     }
     // 存在しない場合や、ファイルシステム上の名前が違う場合は、元の名前の棋譜を取り除く
@@ -189,6 +204,7 @@ async function updateFiles(options: UpdateOptions, relPaths: Set<string>): Promi
   }
   const errors = index.manifest.errors.filter((e) => !targets.has(e.relPath));
   if (
+    !hasUnavailable &&
     files.size === 0 &&
     deletedGameIds.length === 0 &&
     errors.length === index.manifest.errors.length
@@ -216,7 +232,13 @@ async function updateFiles(options: UpdateOptions, relPaths: Set<string>): Promi
   if (options.isCanceled?.()) {
     throw new ScanCanceledError();
   }
-  index.commit({ segment: buildSegment(builder, options), deletedGameIds, nextGameId, errors });
+  index.commit({
+    segment: buildSegment(builder, options),
+    deletedGameIds,
+    nextGameId,
+    errors,
+    directories: hasUnavailable ? directories : undefined,
+  });
   return result;
 }
 
@@ -320,22 +342,21 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
       insertError(errors, e.file, e.message, options.parserVersion, e.retryable);
       result.errors++;
     }
-    // ファイルを読み込んでいる間にルートを利用できなくなった場合は、読めなかったファイルを
-    // エラーとして記録して古い棋譜を無効にしないように、スキャンを完了したものとして扱わない
+    // 途中でルートを利用できなくなった場合は、読み終えた棋譜だけを反映し、スキャンを完了したものとして扱わない。
+    // - マウントを解除すると、エラーにならずに空のディレクトリとして列挙される場合があるため、削除を反映しない
+    // - 読めなかったファイルをエラーとして記録して、古い棋譜を無効にしない
     let unavailable: RootUnavailableError | undefined;
-    if (final) {
-      try {
-        await checkRoot(options.rootPath, rootStat);
-      } catch (e) {
-        unavailable = e as RootUnavailableError;
-      }
+    try {
+      await checkRoot(options.rootPath, rootStat);
+    } catch (e) {
+      unavailable = e as RootUnavailableError;
     }
     const canceled = options.isCanceled?.() ?? false;
     const completed = final && !canceled && !unavailable;
     index.commit({
       segment: buildSegment(builder, options),
       deletedGameIds: [
-        ...batch.deletedGameIds,
+        ...(unavailable ? [] : batch.deletedGameIds),
         ...replacedGameIds,
         ...(completed ? replacedByErrors : []),
       ],

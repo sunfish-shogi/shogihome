@@ -557,6 +557,57 @@ describe("record-index/update", () => {
     });
   });
 
+  // マウント先が空のディレクトリとして列挙され、エラーにならない
+  it.each([1, 10000])("root is unmounted before listing (batchSize=%s)", async (batchSize) => {
+    const { root, index: indexDir } = newDirs();
+    writeFile(root, "a.kif", kif(0, 0));
+    writeFile(root, "d/b.kif", kif(1, 0));
+    const { index } = RootIndex.open(indexDir, versions);
+    try {
+      await updateRoot(options(root, index));
+      const { directories, lastScanTime } = index.manifest;
+      let unmounted = false;
+      const stat = fs.promises.stat;
+      const readdir = fs.promises.readdir;
+      const spies = [
+        vi.spyOn(fs.promises, "stat").mockImplementation((async (
+          p: fs.PathLike,
+          ...args: unknown[]
+        ) => {
+          const result = await (stat as (...a: unknown[]) => Promise<fs.BigIntStats>)(p, ...args);
+          if (unmounted) {
+            result.dev += 1n;
+          }
+          return result;
+        }) as typeof stat),
+        vi.spyOn(fs.promises, "readdir").mockImplementation(((
+          p: fs.PathLike,
+          ...args: unknown[]
+        ) => {
+          if (!unmounted) {
+            unmounted = true;
+            fs.rmSync(path.join(root, "a.kif"));
+            fs.rmSync(path.join(root, "d"), { recursive: true });
+            // マウント先に元からあったファイル
+            writeFile(root, "x.kif", kif(2, 0));
+          }
+          return (readdir as (...a: unknown[]) => unknown)(p, ...args);
+        }) as typeof readdir),
+      ];
+      try {
+        await expect(updateRoot(options(root, index, { batchSize }))).rejects.toThrow(
+          RootUnavailableError,
+        );
+      } finally {
+        spies.forEach((spy) => spy.mockRestore());
+      }
+      expect(indexedPaths(index)).toEqual(expect.arrayContaining(["a.kif", "d/b.kif"]));
+      expect(index.manifest).toMatchObject({ directories, lastScanTime });
+    } finally {
+      index.close();
+    }
+  });
+
   it("root is removed while reading changed files", async () => {
     const { root, index: indexDir } = newDirs();
     writeFile(root, "a.kif", kif(0, 0));
@@ -652,6 +703,44 @@ describe("record-index/update", () => {
         errors: 0,
       });
       expect(indexedPaths(index)).toEqual(["b.kif", "bad.kif", "other.kif", "new/e.kif"]);
+    } finally {
+      index.close();
+    }
+  });
+
+  it("specified files that cannot be read temporarily are updated by the next quick scan", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "d/a.kif", kif(0, 0));
+    writeFile(dirs.root, "d/sub/b.kif", kif(0, 0));
+    const { index } = RootIndex.open(dirs.index, versions);
+    try {
+      await updateRoot(options(dirs.root, index));
+      const { directories } = index.manifest;
+      // 上書き保存ではディレクトリの mtime が変わらない
+      writeFile(dirs.root, "d/a.kif", kif(1, 0));
+      const spy = vi
+        .spyOn(fs.promises, "realpath")
+        .mockRejectedValue(Object.assign(new Error("EBUSY"), { code: "EBUSY" }));
+      try {
+        const files = new Set(["d/a.kif"]);
+        expect(await updateRoot(options(dirs.root, index, { files }))).toEqual({
+          added: 0,
+          removed: 0,
+          errors: 0,
+        });
+      } finally {
+        spy.mockRestore();
+      }
+      // 前回の内容を残し、読めなかったファイルのディレクトリにだけ印を付ける
+      expect(searchPaths(index, AFTER_7G7F)).toEqual(["d/a.kif", "d/sub/b.kif"]);
+      expect({ ...index.manifest.directories }).toEqual({ ...directories, d: "unavailable" });
+      expect(await updateRoot(options(dirs.root, index, { quick: true }))).toEqual({
+        added: 1,
+        removed: 1,
+        errors: 0,
+      });
+      expect(searchPaths(index, AFTER_7G7F)).toEqual(["d/sub/b.kif"]);
+      expect({ ...index.manifest.directories }).toEqual({ ...directories });
     } finally {
       index.close();
     }
