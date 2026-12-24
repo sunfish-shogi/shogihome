@@ -39,8 +39,8 @@ sfen lnsgkgsnl/1r5b1/ppppppppp/9/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL w - 1
 sfen lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1
 5g5f none 0 none 1
 #中飛車
-2g2f none 0 27 1
-7g7f none 0 25 3
+2g2f none 63 27 1
+7g7f none 20 25 3
 2h7h none -55 22 
 3g3f none -74 18 
 sfen lnsgkgsnl/1r7/p1ppp1bpp/1p3pp2/7P1/2P6/PP1PPPP1P/1B3S1R1/LNSGKG1NL b - 1

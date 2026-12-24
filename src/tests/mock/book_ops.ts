@@ -54,6 +54,32 @@ export async function editBook(
 }
 
 /**
+ * 初期局面で usi (2g2f または 7g7f) を指す 1 手だけの棋譜を、解析結果のコメントを付けて取り込む。
+ */
+export async function importScoredMove(
+  session: number,
+  tmpdir: string,
+  usi: "2g2f" | "7g7f",
+  info?: { score: number; depth?: number },
+): Promise<void> {
+  const move = { "2g2f": "２六歩(27)", "7g7f": "７六歩(77)" }[usi];
+  const lines = ["手合割：平手", "手数----指手---------消費時間--", `   1 ${move}`];
+  if (info) {
+    lines.push(`*#評価値=${info.score}`);
+    if (info.depth !== undefined) {
+      lines.push(`*#深さ=${info.depth}`);
+    }
+  }
+  const recordPath = path.join(tmpdir, "book-ops-scored.kifu");
+  fs.writeFileSync(recordPath, lines.join("\n") + "\n");
+  await importBookMoves(session, {
+    ...defaultBookImportSettings(),
+    sourceType: SourceType.FILE,
+    sourceRecordFile: recordPath,
+  });
+}
+
+/**
  * 初期局面から定跡手をたどって到達できる局面のエントリーを列挙する。
  * 保存によって変わりうる SBK の State ID (sbkId) は除く。
  */

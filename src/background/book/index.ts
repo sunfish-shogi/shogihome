@@ -34,6 +34,7 @@ import {
   getBlackPlayerName,
   getWhitePlayerName,
   ImmutableNode,
+  ImmutableRecord,
   Move,
   Record,
   reverseColor,
@@ -228,61 +229,61 @@ function joinSentences(sentences: string[]): string {
   return sentences.reduce((a, b) => (/[。．]$/.test(a) ? a + b : `${a} ${b}`));
 }
 
-// マージ済みのエントリーを取得する。
-async function retrieveMergedEntry(book: BookHandle, sfen: string): Promise<BookEntry | undefined> {
+// 元のファイルのエントリーを取得する (編集内容は含まない)。
+// JavaScript 版の in-memory モードでは、元のエントリーを直接変更するため undefined を返す。
+async function retrieveBaseEntry(book: BookHandle, sfen: string): Promise<BookEntry | undefined> {
   if (isWasmBook(book)) {
-    const entry =
-      book.format === "apery" ? book.entries.get(aperyHash(sfen)) : book.entries.get(sfen);
-    if (entry?.type === "normal") {
-      return entry;
-    }
-    let base: BookEntry | undefined;
     try {
-      base = wasmInstance(book).search(sfen);
+      return wasmInstance(book).search(sfen);
     } catch (e) {
       handleWasmCrash(book, e);
     }
-    return mergeBookEntries(base, entry);
+  }
+  if (book.type === "in-memory") {
+    return;
   }
   switch (book.format) {
-    case "yane2016": {
-      const entry = book.entries.get(sfen);
-      if (book.type === "in-memory" || entry?.type === "normal") {
-        return entry;
+    case "yane2016":
+      return await searchYaneuraOuBookMovesOnTheFly(sfen, book.file, book.size);
+    case "apery":
+      return await searchAperyBookMovesOnTheFly(sfen, book.file, book.size);
+    case "sbk":
+      if (!book.rawData || !book.sbkIndex) {
+        return;
       }
-      const base = await searchYaneuraOuBookMovesOnTheFly(sfen, book.file, book.size);
-      return mergeBookEntries(base, entry);
-    }
-    case "apery": {
-      const entry = book.entries.get(aperyHash(sfen));
-      if (book.type === "in-memory" || entry?.type === "normal") {
-        return entry;
-      }
-      const base = await searchAperyBookMovesOnTheFly(sfen, book.file, book.size);
-      return mergeBookEntries(base, entry);
-    }
-    case "sbk": {
-      const entry = book.entries.get(sfen);
-      if (
-        book.type === "in-memory" ||
-        entry?.type === "normal" ||
-        !book.rawData ||
-        !book.sbkIndex
-      ) {
-        return entry;
-      }
-      const base = await searchSbkBookEntryOnTheFly(sfen, book.rawData, book.sbkIndex);
-      return mergeBookEntries(base, entry);
-    }
-    case "ybb": {
-      const entry = book.entries.get(sfen);
-      if (book.type === "in-memory" || entry?.type === "normal") {
-        return entry;
-      }
-      const base = await searchYbbBookMovesOnTheFly(sfen, book.file, book.recordCount, book.flags);
-      return mergeBookEntries(base, entry);
-    }
+      return await searchSbkBookEntryOnTheFly(sfen, book.rawData, book.sbkIndex);
+    case "ybb":
+      return await searchYbbBookMovesOnTheFly(sfen, book.file, book.recordCount, book.flags);
   }
+}
+
+// 元のファイルのエントリーにパッチを統合する。
+// パッチの指し手には形式ごとの既定値が入っていないため、元のファイルに無い指し手にはここで補う。
+function mergePatch(
+  format: BookFormat,
+  base: BookEntry | undefined,
+  patch: BookEntry | undefined,
+): BookEntry | undefined {
+  const merged = mergeBookEntries(base, patch);
+  if (!merged || patch?.type !== "patch") {
+    return merged;
+  }
+  // パッチのオブジェクトを変更しないように、複製してから補う
+  const moves = merged.moves.map((move) => ({ ...move }));
+  for (const move of moves) {
+    applyFormatDefaults(format, move);
+  }
+  return { ...merged, moves };
+}
+
+// マージ済みのエントリーを取得する。
+async function retrieveMergedEntry(book: BookHandle, sfen: string): Promise<BookEntry | undefined> {
+  const entry =
+    book.format === "apery" ? book.entries.get(aperyHash(sfen)) : book.entries.get(sfen);
+  if (entry?.type === "normal") {
+    return entry;
+  }
+  return mergePatch(book.format, await retrieveBaseEntry(book, sfen), entry);
 }
 
 // メモリ上のエントリーを取得する。返されたエントリーを更新した場合に book に反映されることを保証する。
@@ -1028,7 +1029,12 @@ async function exportWasmBook(
     if (targetFormat === "sbk") {
       exportTo = (output) => wasm.exportSbk(entries, output, onProgress);
     } else if (targetFormat === "yane2016") {
-      exportTo = (output) => wasm.exportYane(entries, output, onProgress);
+      // やねうら王形式では評価値が無いことと 0 を区別するため、YBB 形式の既定値を補ってから渡す
+      const merged = new Map<string, BookEntry>();
+      for (const [sfen, patch] of entries) {
+        merged.set(sfen, (await retrieveMergedEntry(book, sfen)) ?? patch);
+      }
+      exportTo = (output) => wasm.exportYane(merged, output, onProgress);
     } else if (targetFormat === "apery") {
       exportTo = (output) => wasm.exportApery(entries, output, onProgress);
     }
@@ -1098,7 +1104,7 @@ export async function exportBook(
   } else if (book.format === "ybb") {
     const base = await loadYbbBookFull(book.file, book.recordCount, book.flags);
     for (const [sfen, patch] of book.entries) {
-      const merged = mergeBookEntries(base.get(sfen), patch);
+      const merged = mergePatch(book.format, base.get(sfen), patch);
       if (merged) {
         base.set(sfen, merged);
       }
@@ -1308,8 +1314,12 @@ function applyFormatDefaults(format: BookFormat, move: BookMove): void {
 }
 
 function updateBookMovePatch(book: BookHandle, sfen: string, move: BookMove) {
-  applyFormatDefaults(book.format, move);
   let entry = retrieveEntry(book, sfen);
+  // パッチに既定値を入れると、統合する時に元のファイルの値を既定値で上書きしてしまう。
+  // 元のファイルに無い指し手の既定値は、読み出す時 (mergePatch) と書き出す時に補う。
+  if (entry ? entry.type === "normal" : book.type === "in-memory") {
+    applyFormatDefaults(book.format, move);
+  }
   if (book.format === "yane2016" || book.format === "sbk" || book.format === "ybb") {
     if (entry) {
       updateBookEntry(entry, move);
@@ -1416,7 +1426,7 @@ export async function importBookMoves(
   let entryCount = 0;
   let duplicateCount = 0;
 
-  function importMove(node: ImmutableNode, sfen: string, winner: Color | undefined) {
+  async function importMove(node: ImmutableNode, sfen: string, winner: Color | undefined) {
     if (!(node.move instanceof Move)) {
       return;
     }
@@ -1427,8 +1437,8 @@ export async function importBookMoves(
     }
 
     const usi = node.move.usi;
-    const bookMoves = retrieveEntry(book, sfen)?.moves || [];
-    const existing = bookMoves.find((move) => move.usi === usi);
+    const existingEntry = retrieveEntry(book, sfen);
+    const existing = existingEntry?.moves.find((move) => move.usi === usi);
     if (existing) {
       duplicateCount++;
     } else {
@@ -1441,22 +1451,35 @@ export async function importBookMoves(
       const customData = parseComment(node.comment);
       // parseComment は先手基準の評価値を返すので手番視点に変換する
       const sign = node.move.color === Color.WHITE ? -1 : 1;
-      // 評価値を持つ候補のうち既存より読みが深いもので bookMove を更新する
-      for (const info of [
+      const candidates = [
         customData.playerSearchInfo,
         customData.opponentSearchInfo,
         customData.researchInfo,
         customData.researchInfo2,
         customData.researchInfo3,
         customData.researchInfo4,
-      ]) {
-        if (info?.score === undefined && info?.mate === undefined) {
-          continue;
+      ].flatMap((info) => {
+        if (info?.mate !== undefined) {
+          return [{ score: (info.mate > 0 ? 32000 : -32000) * sign, depth: info.depth }];
         }
-        if (bookMove.score === undefined || (info.depth ?? -1) > (bookMove.depth ?? -1)) {
-          bookMove.score =
-            info.mate !== undefined ? (info.mate > 0 ? 32000 : -32000) * sign : info.score! * sign;
-          bookMove.depth = info.depth;
+        return info?.score !== undefined ? [{ score: info.score * sign, depth: info.depth }] : [];
+      });
+      // パッチに評価値が無い場合は、元のファイルの指し手と読みの深さを比較する
+      let current: Pick<BookMove, "score" | "depth"> | undefined = bookMove;
+      if (
+        candidates.length > 0 &&
+        bookMove.score === undefined &&
+        existingEntry?.type !== "normal"
+      ) {
+        const base = await retrieveBaseEntry(book, sfen);
+        current = base?.moves.find((move) => move.usi === usi);
+      }
+      // 評価値を持つ候補のうち既存より読みが深いもので bookMove を更新する
+      for (const candidate of candidates) {
+        if (current?.score === undefined || (candidate.depth ?? -1) > (current.depth ?? -1)) {
+          bookMove.score = candidate.score;
+          bookMove.depth = candidate.depth;
+          current = candidate;
         }
       }
     }
@@ -1477,6 +1500,28 @@ export async function importBookMoves(
           entry.wonWhite = (entry.wonWhite ?? 0) + 1;
         }
       }
+    }
+  }
+
+  async function importRecordMoves(
+    record: ImmutableRecord,
+    targetColorSet: { [color in Color]: boolean },
+  ) {
+    const targets: { node: ImmutableNode; sfen: string; winner: Color | undefined }[] = [];
+    let winner: Color | undefined;
+    let lastPly = Infinity;
+    record.forEach((node) => {
+      if (node.ply <= lastPly) {
+        winner = getRecordWinner(node);
+      }
+      lastPly = node.ply;
+      const prev = node.prev;
+      if (prev && targetColorSet[prev.nextColor]) {
+        targets.push({ node, sfen: prev.sfen, winner });
+      }
+    });
+    for (const target of targets) {
+      await importMove(target.node, target.sfen, target.winner);
     }
   }
 
@@ -1526,18 +1571,7 @@ export async function importBookMoves(
           continue;
         }
         hasValidLines = true;
-        let winner: Color | undefined;
-        let lastPly = Infinity;
-        record.forEach((node) => {
-          if (node.ply <= lastPly) {
-            winner = getRecordWinner(node);
-          }
-          lastPly = node.ply;
-          const prev = node.prev;
-          if (prev && targetColorSet[prev.nextColor]) {
-            importMove(node, prev.sfen, winner);
-          }
-        });
+        await importRecordMoves(record, targetColorSet);
       }
       if (hasValidLines) {
         successFileCount++;
@@ -1574,18 +1608,7 @@ export async function importBookMoves(
       }
     }
 
-    let winner: Color | undefined;
-    let lastPly = Infinity;
-    record.forEach((node) => {
-      if (node.ply <= lastPly) {
-        winner = getRecordWinner(node);
-      }
-      lastPly = node.ply;
-      const prev = node.prev;
-      if (prev && targetColorSet[prev.nextColor]) {
-        importMove(node, prev.sfen, winner);
-      }
-    });
+    await importRecordMoves(record, targetColorSet);
     successFileCount++;
   }
 

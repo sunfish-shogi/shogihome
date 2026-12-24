@@ -15,7 +15,13 @@ import {
 } from "@/background/book/index.js";
 import { getTempPathForTesting } from "@/background/proc/env.js";
 import { BookBackend, defaultBookSession } from "@/common/book.js";
-import { aperyFields, editBook, initialSfen, snapshotBook } from "@/tests/mock/book_ops.js";
+import {
+  aperyFields,
+  editBook,
+  importScoredMove,
+  initialSfen,
+  snapshotBook,
+} from "@/tests/mock/book_ops.js";
 
 const tmpdir = path.join(getTempPathForTesting(), "book/apery-backends");
 const bookPath = "src/tests/testdata/book/apery.bin";
@@ -82,6 +88,26 @@ describe.each(backends)("background/book Apery on-the-fly (backend=%s)", (backen
     const { session } = await reopen(out("new.bin"));
     try {
       expect(aperyFields(await snapshotBook(session))).toEqual(aperyFields(edited));
+    } finally {
+      closeBookSession(session);
+    }
+  });
+
+  it("import into existing moves", async () => {
+    await open(defaultBookSession, bookPath);
+    const find = async (session: number, usi: string) =>
+      (await searchBookEntry(session, initialSfen))?.moves.find((m) => m.usi === usi);
+    const before = await find(defaultBookSession, "2g2f");
+    expect(before).toMatchObject({ score: 30, count: 100 });
+    // 評価値の無い棋譜を取り込んでも、元の評価値は変わらず、回数だけが増える
+    await importScoredMove(defaultBookSession, dir, "2g2f");
+    const expected = { usi: "2g2f", score: 30, count: 101 };
+    expect(await find(defaultBookSession, "2g2f")).toMatchObject(expected);
+
+    await saveBook(defaultBookSession, out("import.bin"));
+    const { session } = await reopen(out("import.bin"));
+    try {
+      expect(await find(session, "2g2f")).toEqual(expected);
     } finally {
       closeBookSession(session);
     }
