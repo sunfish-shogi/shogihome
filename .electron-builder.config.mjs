@@ -76,6 +76,13 @@ const config = {
     allowElevation: false,
     packElevateHelper: false,
   },
+  // ポータブル版 (`npm run electron:portable`)
+  portable: {
+    // 起動ごとに別の一時ディレクトリに展開する。既定ではビルドごとに固定のディレクトリになり、
+    // 起動時と終了時にそのディレクトリを削除するため、複数起動 (前例を開く場合など) すると
+    // 起動中のアプリのファイルが失われる。
+    unpackDirName: true,
+  },
   // Microsoft Store 向け APPX パッケージ (`node scripts/build.mjs appx`)
   // Store 提出時は Partner Center で予約した値を環境変数で与える。詳細は specs/microsoft-store.md を参照。
   appx: {
