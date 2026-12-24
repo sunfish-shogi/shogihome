@@ -57,6 +57,17 @@ function newService(baseDir: string, extra?: Partial<ServiceOptions>) {
   return { service, statuses };
 }
 
+/** 指定したファイルだけを一時的に読めなくする */
+function mockReadError(target: string) {
+  const readFileSync = fs.readFileSync;
+  return vi.spyOn(fs, "readFileSync").mockImplementation(((file: string, ...args: unknown[]) => {
+    if (file === target) {
+      throw Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" });
+    }
+    return (readFileSync as (...args: unknown[]) => unknown)(file, ...args);
+  }) as typeof fs.readFileSync);
+}
+
 const AFTER_7G7F = "lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w - 1";
 
 describe("record-index/service", () => {
@@ -348,6 +359,163 @@ describe("record-index/service", () => {
     } finally {
       await second.close();
       await first.close();
+    }
+  });
+
+  it("switches to read-only when the lock is taken by another instance", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif("７六歩(77)"));
+    const manifestPath = path.join(dirs.index, "0");
+    let blocked: Promise<void> | undefined;
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
+    });
+    const { service: first, statuses } = newService(dirs.index, {
+      createIndexer: (rootPath) => async (relPath) => {
+        await blocked;
+        return indexFile(wasm, resolveRelPath(rootPath, relPath), { autoDetect: true });
+      },
+    });
+    const second = newService(dirs.index).service;
+    try {
+      first.start();
+      const added = first.addRoot(dirs.root, defaultRecordIndexRootOptions);
+      const id = added.ok ? added.id : "";
+      await first.waitForIdle();
+      // 更新の途中で時刻が進み (スリープなど)、別のアプリが期限切れとみなしてロックを取る
+      let unblock = () => {};
+      blocked = new Promise((resolve) => (unblock = resolve));
+      writeFile(dirs.root, "b.kif", kif("２六歩(27)"));
+      first.rescan(id);
+      vi.setSystemTime(Date.now() + 60_000);
+      second.start();
+      expect(second.writable).toBe(true);
+      const { generation } = readLatestManifest(manifestPath)!;
+      // ロックを更新する時に気付いて読み取り専用になる。
+      // その時に roots.json を読めなくても、前回の登録情報で検索できる。
+      const mock = mockReadError(path.join(dirs.index, "roots.json"));
+      try {
+        vi.advanceTimersByTime(5000);
+        expect(first.writable).toBe(false);
+        expect(first.getStatus().roots).toEqual([expect.objectContaining({ id, gameCount: 1 })]);
+        const summary = await first.search("tab", InitialPositionSFEN.STANDARD);
+        expect(summary).toMatchObject({ total: 1 });
+      } finally {
+        mock.mockRestore();
+      }
+      expect(statuses[statuses.length - 1].writable).toBe(false);
+      expect(first.addRoot(dirs.base, defaultRecordIndexRootOptions)).toEqual({
+        ok: false,
+        error: AddRecordIndexRootErrorType.READ_ONLY,
+      });
+      // 実行中の更新は書き込まずに終わる
+      unblock();
+      await first.waitForIdle();
+      expect(readLatestManifest(manifestPath)!.generation).toBe(generation);
+      expect(first.getStatus().roots).toEqual([
+        expect.objectContaining({ id, state: RecordIndexRootState.IDLE, gameCount: 1 }),
+      ]);
+      // 書き込み側の更新は反映される
+      second.rescan(id);
+      await second.waitForIdle();
+      expect(await first.search("tab", InitialPositionSFEN.STANDARD)).toMatchObject({ total: 2 });
+      // 書き込み側が終了したら、再び書き込み側になる
+      await second.close();
+      vi.advanceTimersByTime(60_000);
+      expect(first.writable).toBe(true);
+      await first.waitForIdle();
+      writeFile(dirs.root, "c.kif", kif("２六歩(27)"));
+      first.rescan(id);
+      await first.waitForIdle();
+      expect(await first.search("tab", InitialPositionSFEN.STANDARD)).toMatchObject({ total: 3 });
+    } finally {
+      await second.close();
+      await first.close();
+      vi.useRealTimers();
+    }
+  });
+
+  it("broken roots.json is kept as another file", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif("７六歩(77)"));
+    const rootsFile = path.join(dirs.index, "roots.json");
+    const first = newService(dirs.index).service;
+    first.start();
+    expect(first.addRoot(dirs.root, defaultRecordIndexRootOptions)).toEqual({ ok: true, id: "0" });
+    await first.waitForIdle();
+    await first.close();
+    for (const content of ["", "\0\0\0\0", "null", '{"nextId":1}']) {
+      fs.writeFileSync(rootsFile, content);
+      const logs: string[] = [];
+      const { service } = newService(dirs.index, {
+        onLog: (level, message) => level === "error" && logs.push(message),
+      });
+      service.start();
+      try {
+        expect(service.writable).toBe(true);
+        expect(service.getStatus().roots).toEqual([]);
+        // 元のファイルは名前を変えて残す
+        const backups = fs.readdirSync(dirs.index).filter((n) => n.startsWith("roots.json.broken"));
+        expect(backups).toHaveLength(1);
+        const backup = path.join(dirs.index, backups[0]);
+        expect(fs.readFileSync(backup, "utf-8")).toBe(content);
+        fs.unlinkSync(backup);
+        expect(logs).toHaveLength(1);
+      } finally {
+        await service.close();
+      }
+    }
+    // 残っているインデクスのディレクトリとは別の ID になる
+    const last = newService(dirs.index).service;
+    last.start();
+    try {
+      expect(last.addRoot(dirs.root, defaultRecordIndexRootOptions)).toEqual({ ok: true, id: "1" });
+      await last.waitForIdle();
+      expect(last.getStatus().roots).toEqual([expect.objectContaining({ id: "1", gameCount: 1 })]);
+    } finally {
+      await last.close();
+    }
+  });
+
+  it("unreadable roots.json is not overwritten", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif("７六歩(77)"));
+    const rootsFile = path.join(dirs.index, "roots.json");
+    const first = newService(dirs.index).service;
+    first.start();
+    first.addRoot(dirs.root, defaultRecordIndexRootOptions);
+    await first.waitForIdle();
+    await first.close();
+    const content = fs.readFileSync(rootsFile, "utf-8");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    const second = newService(dirs.index).service;
+    const third = newService(dirs.index).service;
+    let mock = mockReadError(rootsFile);
+    try {
+      // 読めない間は読み取り専用になり、登録情報を上書きしない
+      second.start();
+      expect(second.writable).toBe(false);
+      expect(second.addRoot(dirs.base, defaultRecordIndexRootOptions)).toMatchObject({
+        ok: false,
+        error: AddRecordIndexRootErrorType.READ_ONLY,
+      });
+      mock.mockRestore();
+      expect(fs.readFileSync(rootsFile, "utf-8")).toBe(content);
+      // 読めるようになったら書き込み側になる
+      vi.advanceTimersByTime(60_000);
+      expect(second.writable).toBe(true);
+      await second.waitForIdle();
+      expect(second.getStatus().roots).toEqual([expect.objectContaining({ gameCount: 1 })]);
+      // 読み取り専用の側は、読み直せない間も前回の内容を保つ
+      third.start();
+      expect(third.getStatus().roots).toHaveLength(1);
+      mock = mockReadError(rootsFile);
+      expect(third.getStatus().roots).toEqual([expect.objectContaining({ gameCount: 1 })]);
+    } finally {
+      mock.mockRestore();
+      await third.close();
+      await second.close();
+      vi.useRealTimers();
     }
   });
 

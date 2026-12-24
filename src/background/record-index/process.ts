@@ -53,13 +53,16 @@ export function getRecordIndexBaseDir(): string {
   return path.join(getAppPath("userData"), "record-index");
 }
 
-/** ルートが登録されているかどうか (ホストを起動せずに roots.json を読んで確かめる) */
+/**
+ * ルートが登録されているかどうか (ホストを起動せずに roots.json を読んで確かめる)。
+ * 存在するのに読めない場合は、ホストに処理を任せるため true を返す。
+ */
 function hasRoots(baseDir: string): boolean {
   try {
     const data = JSON.parse(fs.readFileSync(path.join(baseDir, "roots.json"), "utf-8"));
-    return Array.isArray(data.roots) && data.roots.length > 0;
-  } catch {
-    return false;
+    return !Array.isArray(data?.roots) || data.roots.length > 0;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code !== "ENOENT";
   }
 }
 
