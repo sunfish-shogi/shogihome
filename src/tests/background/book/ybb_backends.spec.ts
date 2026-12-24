@@ -6,7 +6,9 @@ import path from "node:path";
 import {
   clearBook,
   closeBookSession,
+  exportBook,
   getBookInfo,
+  importBookMoves,
   openBook,
   openBookAsNewSession,
   saveBook,
@@ -15,7 +17,14 @@ import {
 } from "@/background/book/index.js";
 import { getTempPathForTesting } from "@/background/proc/env.js";
 import { BookBackend, defaultBookSession } from "@/common/book.js";
-import { editBook, initialSfen, snapshotBook, ybbFields } from "@/tests/mock/book_ops.js";
+import { defaultBookImportSettings, SourceType } from "@/common/settings/book.js";
+import {
+  editBook,
+  importScoredMove,
+  initialSfen,
+  snapshotBook,
+  ybbFields,
+} from "@/tests/mock/book_ops.js";
 
 const tmpdir = path.join(getTempPathForTesting(), "book/ybb-backends");
 const bookPath = "src/tests/testdata/book/yaneuraou.ybb";
@@ -82,6 +91,59 @@ describe.each(backends)("background/book YBB on-the-fly (backend=%s)", (backend)
     });
     try {
       expect(ybbFields(await snapshotBook(session))).toEqual(ybbFields(edited));
+    } finally {
+      closeBookSession(session);
+    }
+  });
+
+  it("import into existing moves", async () => {
+    await open(defaultBookSession, bookPath);
+    const dir = path.join(tmpdir, backend);
+    const find = async (session: number, usi: string) =>
+      (await searchBookEntry(session, initialSfen))?.moves.find((m) => m.usi === usi);
+    expect(await find(defaultBookSession, "2g2f")).toMatchObject({ score: 63, depth: 27 });
+    // 評価値の無い棋譜を取り込んでも、元の評価値は変わらない
+    await importScoredMove(defaultBookSession, dir, "2g2f");
+    expect(await find(defaultBookSession, "2g2f")).toMatchObject({ score: 63, depth: 27 });
+    // 元より読みが浅い評価値は取り込まない
+    await importScoredMove(defaultBookSession, dir, "2g2f", { score: 10, depth: 26 });
+    expect(await find(defaultBookSession, "2g2f")).toMatchObject({ score: 63, depth: 27 });
+    // 元より読みが深い評価値は取り込む
+    await importScoredMove(defaultBookSession, dir, "7g7f", { score: 30, depth: 40 });
+    expect(await find(defaultBookSession, "7g7f")).toMatchObject({ score: 30, depth: 40 });
+
+    await saveBook(defaultBookSession, out("import.ybb"));
+    const { session } = await openBookAsNewSession(out("import.ybb"), {
+      forceOnTheFly: true,
+      backend,
+    });
+    try {
+      expect(await find(session, "2g2f")).toMatchObject({ score: 63, depth: 27 });
+      expect(await find(session, "7g7f")).toMatchObject({ score: 30, depth: 40 });
+    } finally {
+      closeBookSession(session);
+    }
+  });
+
+  it("import new moves without score", async () => {
+    await open(defaultBookSession, bookPath);
+    const sfen = "lnsgkgsnl/1r5b1/ppppppppp/9/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL w - 1";
+    expect(await searchBookEntry(defaultBookSession, sfen)).toBeNull();
+    const recordPath = out("import-new.sfen");
+    fs.writeFileSync(recordPath, "position startpos moves 2g2f 8c8d\n");
+    await importBookMoves(defaultBookSession, {
+      ...defaultBookImportSettings(),
+      sourceType: SourceType.FILE,
+      sourceRecordFile: recordPath,
+    });
+    // YBB 形式では評価値を省略できないため 0 になる
+    const expected = [{ usi: "8c8d", score: 0 }];
+    expect((await searchBookEntry(defaultBookSession, sfen))?.moves).toMatchObject(expected);
+    // 保存せずに変換した場合も同じ
+    await exportBook(defaultBookSession, out("import-new.db"), "yane2016");
+    const { session } = await openBookAsNewSession(out("import-new.db"), { backend });
+    try {
+      expect((await searchBookEntry(session, sfen))?.moves).toMatchObject(expected);
     } finally {
       closeBookSession(session);
     }
