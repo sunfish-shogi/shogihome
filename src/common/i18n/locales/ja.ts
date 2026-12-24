@@ -918,6 +918,8 @@ export const ja: Texts = {
   cannotOverwriteOnTheFlyBook: "On-the-fly モードで読み込み中の定跡は上書き保存できません。",
   bookFileTooLargeForWasm: (limit: string) =>
     `定跡ファイルが大きすぎるため開けません。新方式で開ける SBK ファイルは ${limit} までです。`,
+  bookFileTooLargeToConvert: (limit: string) =>
+    `定跡ファイルが大きすぎるため変換できません。新方式で変換できるやねうら王形式のファイルは ${limit} までです。`,
   wasmBookCrashedOnOpen:
     "定跡ファイルを開く途中で処理が異常終了しました。メモリが不足している可能性があります。開いていた定跡はそのまま残っています。設定で定跡の処理方式を従来方式に切り替えると開ける場合があります。",
   wasmBookCrashedAndClosed: "定跡の処理が異常終了したため、定跡を閉じました。",

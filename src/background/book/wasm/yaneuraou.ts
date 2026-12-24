@@ -8,9 +8,11 @@
 import fs from "node:fs";
 import { Writable } from "node:stream";
 import { BookEntry } from "@/background/book/types.js";
+import { t } from "@/common/i18n/index.js";
 import { BookWasmInstance } from "./instance.js";
 
-// in-memory モードで開けるファイルの大きさの上限 (On-the-fly 閾値の上限より大きい)
+// ファイル全体を WebAssembly のメモリに読み込む場合 (in-memory モードと他の形式への変換) の大きさの上限。
+// On-the-fly 閾値の上限より大きい。
 const MAX_IN_MEMORY_FILE_SIZE = 1024 * 1024 * 1024;
 // ファイルを読み込む単位
 const READ_CHUNK_SIZE = 16 * 1024 * 1024;
@@ -18,6 +20,7 @@ const READ_CHUNK_SIZE = 16 * 1024 * 1024;
 export class YaneWasmBook extends BookWasmInstance {
   private _mode: "in-memory" | "on-the-fly" = "in-memory";
   private _entryCount = 0;
+  private fileSize = 0;
 
   /**
    * やねうら王形式のファイルを On-the-fly モードで開く。
@@ -27,6 +30,7 @@ export class YaneWasmBook extends BookWasmInstance {
     const book = new YaneWasmBook();
     book._mode = "on-the-fly";
     const size = book.openFile(path);
+    book.fileSize = size;
     try {
       const r = book.exports.yane_open(size);
       if (r < 0) {
@@ -118,6 +122,16 @@ export class YaneWasmBook extends BookWasmInstance {
       output,
       onProgress,
     );
+  }
+
+  /**
+   * 他の形式に変換できる大きさかどうかを確かめ、大きすぎる場合は例外を投げる。
+   * On-the-fly モードでは開けるファイルの大きさに上限が無いが、変換する時はファイル全体を読み込むため。
+   */
+  checkExportable(): void {
+    if (this.fileSize > MAX_IN_MEMORY_FILE_SIZE) {
+      throw new Error(t.bookFileTooLargeToConvert("1 GiB"));
+    }
   }
 
   /**

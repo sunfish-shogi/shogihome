@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   clearBook,
+  exportBook,
   getBookInfo,
   isBookUnsaved,
   openBook,
@@ -60,6 +61,23 @@ describe("background/book YaneuraOu (backend=wasm)", () => {
     const closeSync = vi.spyOn(fs, "closeSync");
     clearBook(defaultBookSession);
     expect(closeSync).toHaveBeenCalledTimes(1);
+  });
+
+  // WebAssembly のメモリに読み込めない大きさのファイルは、一部だけを変換せずにエラーにする
+  it("rejects conversion of too large files", async () => {
+    const { size } = fs.statSync(bookPath);
+    const fstatSync = vi.spyOn(fs, "fstatSync");
+    fstatSync.mockReturnValue({ size: 2 ** 32 + size } as fs.Stats);
+    await open();
+    fstatSync.mockRestore();
+    const outPath = path.join(tmpdir, "too-large.ybb");
+    fs.writeFileSync(outPath, "existing");
+    await expect(exportBook(defaultBookSession, outPath, "ybb")).rejects.toThrow(
+      t.bookFileTooLargeToConvert("1 GiB"),
+    );
+    // 保存先のファイルは変更されず、定跡も開いたまま
+    expect(fs.readFileSync(outPath, "utf-8")).toBe("existing");
+    expect(getBookInfo(defaultBookSession).path).toBe(bookPath);
   });
 
   it("read errors are reported without closing the book", async () => {

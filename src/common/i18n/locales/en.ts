@@ -915,6 +915,8 @@ export const en: Texts = {
   cannotOverwriteOnTheFlyBook: "On-the-fly books cannot be overwritten.",
   bookFileTooLargeForWasm: (limit: string) =>
     `The book file is too large to open. The new method can open SBK files up to ${limit}.`,
+  bookFileTooLargeToConvert: (limit: string) =>
+    `The book file is too large to convert. The new method can convert YaneuraOu book files up to ${limit}.`,
   wasmBookCrashedOnOpen:
     "The process stopped unexpectedly while opening the book file. Memory may be insufficient. The previously opened book remains open. Switching the book processing to the previous method in the settings may allow you to open it.",
   wasmBookCrashedAndClosed: "The book was closed because the book processing stopped unexpectedly.",

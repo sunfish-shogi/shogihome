@@ -492,7 +492,9 @@ fn yane_entries(s: &State, file_order: bool) -> Result<Vec<(String, entry::Entry
         None => Err("book is not opened".to_string()),
         Some(YaneBook::InMemory(book)) => Ok(entries(book)),
         Some(YaneBook::OnTheFly(size)) => {
-            let mut data = vec![0u8; *size as usize];
+            // wasm32 の usize は 32 bit なので、大きすぎる場合に切り捨てて一部だけを読み込まないようにする
+            let size = usize::try_from(*size).map_err(|_| "the book file is too large".to_string())?;
+            let mut data = vec![0u8; size];
             let mut pos = 0;
             while pos < data.len() {
                 match HostFile.read_at(pos as u64, &mut data[pos..])? {

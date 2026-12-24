@@ -182,7 +182,9 @@ function useWasm(format: BookFormat, backend?: BookBackend): boolean {
 // 2 つのパスが同じファイルを指すかどうか
 function isSameFile(a: string, b: string): boolean {
   try {
-    return fs.realpathSync(a) === fs.realpathSync(b);
+    // fs.realpathSync は大文字と小文字の違いを正規化しないため、OS の実装を使う。
+    // (Windows や macOS で、大文字と小文字だけが違うパスを別のファイルとみなすと、読み込み中のファイルを壊してしまう)
+    return fs.realpathSync.native(a) === fs.realpathSync.native(b);
   } catch {
     return resolvePath(a) === resolvePath(b);
   }
@@ -1012,6 +1014,8 @@ async function exportWasmBook(
     }
   } else if (book.format === "yane2016") {
     const [wasm, entries] = [book.yaneWasm, book.entries];
+    // 保存先のファイルを作る前に確かめる
+    wasm.checkExportable();
     if (targetFormat === "sbk") {
       exportTo = (output) => wasm.exportSbk(entries, output, onProgress);
     } else if (targetFormat === "ybb") {
