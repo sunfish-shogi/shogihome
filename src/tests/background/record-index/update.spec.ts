@@ -441,6 +441,244 @@ describe("record-index/update", () => {
     },
   );
 
+  // スキャンの途中でドライブが取り外された場合など
+  describe.each([
+    ["readdir", "d"],
+    ["stat", "d"],
+    ["stat", "d/a.kif"],
+  ] as const)("not found error during a scan (%s %s)", (method, failingPath) => {
+    /** 対象を読む直前に callback を呼ぶ */
+    function spyBefore(root: string, callback: () => void) {
+      const target = path.resolve(resolveRelPath(root, failingPath));
+      const original = fs.promises[method];
+      return vi.spyOn(fs.promises, method).mockImplementation(((
+        p: fs.PathLike,
+        ...args: unknown[]
+      ) => {
+        if (path.resolve(p.toString()) === target) {
+          callback();
+        }
+        return (original as (...a: unknown[]) => unknown)(p, ...args);
+      }) as typeof original);
+    }
+
+    async function newIndex() {
+      const dirs = newDirs();
+      writeFile(dirs.root, "d/a.kif", kif(0, 0));
+      writeFile(dirs.root, "e/b.kif", kif(1, 0));
+      writeFile(dirs.root, "top.kif", kif(2, 0));
+      const { index } = RootIndex.open(dirs.index, versions);
+      await updateRoot(options(dirs.root, index));
+      // 簡易スキャンでも列挙するようにする
+      touchDir(dirs.root, "d");
+      return { root: dirs.root, index };
+    }
+
+    it.each([false, true])("root is removed (quick=%s)", async (quick) => {
+      const { root, index } = await newIndex();
+      try {
+        const manifest = index.manifest;
+        const spy = spyBefore(root, () => {
+          if (fs.existsSync(root)) {
+            fs.renameSync(root, `${root}-moved`);
+          }
+        });
+        try {
+          await expect(updateRoot(options(root, index, { quick }))).rejects.toThrow(
+            RootUnavailableError,
+          );
+        } finally {
+          spy.mockRestore();
+        }
+        // 残りの棋譜を削除されたものとして扱わない
+        expect(index.manifest).toBe(manifest);
+        expect(indexedPaths(index)).toEqual(["top.kif", "d/a.kif", "e/b.kif"]);
+        fs.renameSync(`${root}-moved`, root);
+        expect(await updateRoot(options(root, index, { quick }))).toEqual({
+          added: 0,
+          removed: 0,
+          errors: 0,
+        });
+      } finally {
+        index.close();
+      }
+    });
+
+    // マウントを解除すると、マウント先が空のディレクトリとして見える
+    it("root is unmounted", async () => {
+      const { root, index } = await newIndex();
+      try {
+        let unmounted = false;
+        const stat = fs.promises.stat;
+        const spies = [
+          vi.spyOn(fs.promises, "stat").mockImplementation((async (
+            p: fs.PathLike,
+            ...args: unknown[]
+          ) => {
+            const result = await (stat as (...a: unknown[]) => Promise<fs.BigIntStats>)(p, ...args);
+            if (unmounted && path.resolve(p.toString()) === path.resolve(root)) {
+              result.dev += 1n;
+            }
+            return result;
+          }) as typeof stat),
+          spyBefore(root, () => {
+            unmounted = true;
+            for (const name of ["d", "e", "top.kif"]) {
+              fs.rmSync(path.join(root, name), { recursive: true, force: true });
+            }
+          }),
+        ];
+        try {
+          await expect(updateRoot(options(root, index))).rejects.toThrow(RootUnavailableError);
+        } finally {
+          spies.reverse().forEach((spy) => spy.mockRestore());
+        }
+        expect(indexedPaths(index)).toEqual(["top.kif", "d/a.kif", "e/b.kif"]);
+      } finally {
+        index.close();
+      }
+    });
+
+    it("only the directory is removed", async () => {
+      const { root, index } = await newIndex();
+      try {
+        const spy = spyBefore(root, () =>
+          fs.rmSync(path.join(root, "d"), { recursive: true, force: true }),
+        );
+        try {
+          await updateRoot(options(root, index));
+        } finally {
+          spy.mockRestore();
+        }
+        expect(indexedPaths(index)).toEqual(["top.kif", "e/b.kif"]);
+      } finally {
+        index.close();
+      }
+    });
+  });
+
+  it("root is removed while reading changed files", async () => {
+    const { root, index: indexDir } = newDirs();
+    writeFile(root, "a.kif", kif(0, 0));
+    writeFile(root, "b.kif", kif(1, 0));
+    const { index } = RootIndex.open(indexDir, versions);
+    try {
+      await updateRoot(options(root, index));
+      const { directories, lastScanTime } = index.manifest;
+      writeFile(root, "a.kif", kif(2, 0));
+      writeFile(root, "b.kif", kif(3, 0));
+      const indexer: UpdateOptions["indexer"] = async (relPath) => {
+        if (relPath === "b.kif") {
+          fs.renameSync(root, `${root}-moved`);
+        }
+        return indexFile(wasm, resolveRelPath(root, relPath), { autoDetect: true });
+      };
+      await expect(updateRoot(options(root, index, { indexer, concurrency: 1 }))).rejects.toThrow(
+        RootUnavailableError,
+      );
+      // 読めた分だけを反映し、読めなかったファイルは古い棋譜を残す
+      expect(indexedPaths(index)).toEqual(["a.kif", "b.kif"]);
+      expect(index.manifest).toMatchObject({ errors: [], directories, lastScanTime });
+      expect(searchPaths(index, InitialPositionSFEN.STANDARD)).toEqual(["a.kif", "b.kif"]);
+      fs.renameSync(`${root}-moved`, root);
+      expect(await updateRoot(options(root, index))).toEqual({ added: 1, removed: 1, errors: 0 });
+    } finally {
+      index.close();
+    }
+  });
+
+  it("update only specified files", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif(0, 0, "A"));
+    writeFile(dirs.root, "b.kif", kif(0, 0, "B"));
+    writeFile(dirs.root, "bad.kif", "   1 ７六歩(78)\n");
+    writeFile(dirs.root, "d/c.kif", kif(0, 0, "C"));
+    const { index } = RootIndex.open(dirs.index, versions);
+    const update = (...files: string[]) =>
+      updateRoot(options(dirs.root, index, { files: new Set(files) }));
+    try {
+      await updateRoot(options(dirs.root, index));
+      const { directories, lastScanTime, lastFullScanTime } = index.manifest;
+
+      // 大きさと mtime が同じでも読み直す。指定していないファイルの変更は反映しない。
+      const { mtime } = fs.statSync(resolveRelPath(dirs.root, "a.kif"));
+      writeFile(dirs.root, "a.kif", kif(1, 0, "A"));
+      fs.utimesSync(resolveRelPath(dirs.root, "a.kif"), mtime, mtime);
+      writeFile(dirs.root, "b.kif", kif(1, 0, "B"));
+      writeFile(dirs.root, "other.kif", kif(1, 0));
+      writeFile(dirs.root, "new/e.kif", kif(1, 0));
+      expect(await update("a.kif", "new/e.kif")).toEqual({ added: 2, removed: 1, errors: 0 });
+      expect(indexedPaths(index)).toEqual(["a.kif", "b.kif", "d/c.kif", "new/e.kif"]);
+      expect(searchPaths(index, AFTER_7G7F)).toEqual(["b.kif", "d/c.kif"]);
+      expect(index.manifest.errors.map((e) => e.relPath)).toEqual(["bad.kif"]);
+      expect(index.manifest).toMatchObject({ directories, lastScanTime, lastFullScanTime });
+
+      // エラーの一覧も更新する
+      writeFile(dirs.root, "bad.kif", kif(2, 0));
+      writeFile(dirs.root, "d/c.kif", "   1 ７六歩(78)\n");
+      expect(await update("bad.kif", "d/c.kif")).toEqual({ added: 1, removed: 1, errors: 1 });
+      expect(indexedPaths(index)).toEqual(["a.kif", "b.kif", "bad.kif", "new/e.kif"]);
+      expect(index.manifest.errors.map((e) => e.relPath)).toEqual(["d/c.kif"]);
+
+      // 削除されたファイル
+      fs.unlinkSync(resolveRelPath(dirs.root, "a.kif"));
+      fs.rmSync(resolveRelPath(dirs.root, "d"), { recursive: true });
+      expect(await update("a.kif", "d/c.kif")).toEqual({ added: 0, removed: 1, errors: 0 });
+      expect(indexedPaths(index)).toEqual(["b.kif", "bad.kif", "new/e.kif"]);
+      expect(index.manifest.errors).toEqual([]);
+
+      // スキャンの対象にならないファイルは無視する
+      const { generation } = index.manifest;
+      writeFile(dirs.root, "a.csa", "PI\n+\n");
+      writeFile(dirs.root, ".git/x.kif", kif(0, 0));
+      writeFile(path.dirname(dirs.root), "outside.kif", kif(0, 0));
+      expect(await update("a.csa", ".git/x.kif", "../outside.kif", "none.kif")).toEqual({
+        added: 0,
+        removed: 0,
+        errors: 0,
+      });
+      expect(index.manifest.generation).toBe(generation);
+
+      // ルートを利用できない場合は、削除されたものとして扱わない
+      fs.renameSync(dirs.root, `${dirs.root}-moved`);
+      await expect(update("b.kif")).rejects.toThrow(RootUnavailableError);
+      expect(index.manifest.generation).toBe(generation);
+      fs.renameSync(`${dirs.root}-moved`, dirs.root);
+
+      // 指定していなかったファイルの変更は、次のスキャンで反映する
+      expect(await updateRoot(options(dirs.root, index))).toEqual({
+        added: 2,
+        removed: 1,
+        errors: 0,
+      });
+      expect(indexedPaths(index)).toEqual(["b.kif", "bad.kif", "other.kif", "new/e.kif"]);
+    } finally {
+      index.close();
+    }
+  });
+
+  it.skipIf(process.platform === "win32")("files specified through symbolic links", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "d/a.kif", kif(0, 0));
+    writeFile(path.dirname(dirs.root), "outside/b.kif", kif(0, 0));
+    fs.symlinkSync(path.join(dirs.root, "d"), path.join(dirs.root, "link"));
+    fs.symlinkSync(path.join(path.dirname(dirs.root), "outside"), path.join(dirs.root, "out"));
+    const { index } = RootIndex.open(dirs.index, versions);
+    try {
+      // スキャンと同じく、実際のディレクトリにあるファイルとして登録する
+      const files = new Set(["link/a.kif", "out/b.kif"]);
+      await updateRoot(options(dirs.root, index, { files }));
+      expect(indexedPaths(index)).toEqual(["d/a.kif"]);
+      expect(await updateRoot(options(dirs.root, index))).toEqual({
+        added: 0,
+        removed: 0,
+        errors: 0,
+      });
+    } finally {
+      index.close();
+    }
+  });
+
   it("newly found directories that cannot be read are listed by the next quick scan", async () => {
     const dirs = newDirs();
     writeFile(dirs.root, "a.kif", kif(0, 0));
@@ -583,6 +821,19 @@ describe("record-index/update", () => {
       ]);
     } finally {
       index.close();
+    }
+  });
+
+  it("parsing is notified after the file is read", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif(0, 0));
+    for (const [relPath, calls] of [
+      ["a.kif", 1],
+      ["none.kif", 0],
+    ] as const) {
+      const onParsing = vi.fn();
+      await indexFile(wasm, resolveRelPath(dirs.root, relPath), { autoDetect: true, onParsing });
+      expect(onParsing).toHaveBeenCalledTimes(calls);
     }
   });
 

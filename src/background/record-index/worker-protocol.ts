@@ -8,6 +8,9 @@ export type WorkerRequest = {
   autoDetect: boolean;
 };
 
+/** ファイルを読み終えて解析を始めることの通知 (WorkerResponse より前に送る) */
+export type WorkerParsingNotice = { id: number; parsing: true };
+
 export type WorkerResponse =
   | { id: number; game: IndexedGame }
   | {

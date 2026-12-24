@@ -1,13 +1,17 @@
 // 棋譜を読み込むワーカーのプール。
 // 1 ファイルあたりの処理時間を監視し、時間を超えたワーカーは終了して作り直す
 // (specs/record-index.md の「不正なファイルへの対処」)。
+//
+// 解析が時間を超えた場合は、ファイルの内容が原因とみなして読み直さない。
+// ファイルの読み込みが時間を超えた場合 (低速なドライブなど) や、ワーカーが異常終了した場合は、
+// 一時的な可能性があるため RetryableIndexError にする。
 
 import { Worker } from "node:worker_threads";
 import { IndexedGame } from "./wasm.js";
-import { WorkerRequest, WorkerResponse } from "./worker-protocol.js";
+import { WorkerParsingNotice, WorkerRequest, WorkerResponse } from "./worker-protocol.js";
 import { RetryableIndexError } from "./indexer.js";
 
-/** 1 ファイルあたりの処理時間の上限 */
+/** 1 ファイルあたりの処理時間の上限 (読み込みと解析のそれぞれに適用する) */
 export const DEFAULT_FILE_TIMEOUT_MS = 10_000;
 
 export type WorkerPoolOptions = {
@@ -93,8 +97,14 @@ export class WorkerPool {
       job.resolve(result);
       this.dispatch();
     };
-    const onMessage = (response: WorkerResponse) => {
+    const timeoutMs = this.options.timeoutMs ?? DEFAULT_FILE_TIMEOUT_MS;
+    const onMessage = (response: WorkerResponse | WorkerParsingNotice) => {
       if (response.id !== id) {
+        return;
+      }
+      if ("parsing" in response) {
+        clearTimeout(timer);
+        timer = setTimeout(() => finish(new Error("timed out"), true), timeoutMs);
         return;
       }
       finish(
@@ -106,11 +116,13 @@ export class WorkerPool {
         false,
       );
     };
-    const onError = (e: Error) => finish(new Error(`worker error: ${e.message}`), true);
-    const onExit = (code: number) => finish(new Error(`worker exited: ${code}`), true);
-    const timer = setTimeout(
-      () => finish(new Error("timed out"), true),
-      this.options.timeoutMs ?? DEFAULT_FILE_TIMEOUT_MS,
+    const onError = (e: Error) =>
+      finish(new RetryableIndexError(`worker error: ${e.message}`), true);
+    const onExit = (code: number) =>
+      finish(new RetryableIndexError(`worker exited: ${code}`), true);
+    let timer = setTimeout(
+      () => finish(new RetryableIndexError("timed out while reading the file"), true),
+      timeoutMs,
     );
     worker.on("message", onMessage);
     worker.on("error", onError);

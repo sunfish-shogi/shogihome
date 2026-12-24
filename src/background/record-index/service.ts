@@ -70,8 +70,8 @@ type Task = {
   full: boolean;
   /** 自動更新かどうか (エンジンを使っている間は一時停止する) */
   auto: boolean;
-  /** 大きさと mtime が変わっていなくても読み直すファイル (保存時の通知) */
-  forceFiles?: Set<string>;
+  /** 指定した場合は、スキャンをせずにこれらのファイルだけを更新する (保存時の通知) */
+  files?: Set<string>;
 };
 
 type RootRuntime = {
@@ -478,7 +478,7 @@ export class RecordIndexService {
         rootId: root.config.id,
         full: false,
         auto: false,
-        forceFiles: new Set([relPath]),
+        files: new Set([relPath]),
       });
     }
   }
@@ -521,14 +521,19 @@ export class RecordIndexService {
     if (!root) {
       return;
     }
-    // 同じルートの順番待ちのタスクとまとめる
-    const existing = this.queue.find((t) => t.rootId === task.rootId);
+    // 同じルートの順番待ちのタスクとまとめる。
+    // 保存時の通知はエンジンを使っている間も処理するため、スキャンとはまとめない
+    // (まとめると、一時停止している自動更新のスキャンが対局中に始まってしまう)。
+    const existing = this.queue.find((t) => t.rootId === task.rootId && !t.files === !task.files);
     if (existing) {
       existing.full = existing.full || task.full;
       existing.auto = existing.auto && task.auto;
-      if (existing.forceFiles || task.forceFiles) {
-        existing.forceFiles = new Set([...(existing.forceFiles || []), ...(task.forceFiles || [])]);
+      for (const file of task.files || []) {
+        existing.files?.add(file);
       }
+    } else if (task.files) {
+      // 負荷が小さいため、順番待ちのスキャンより先に処理する
+      this.queue.unshift(task);
     } else {
       this.queue.push(task);
     }
@@ -585,7 +590,7 @@ export class RecordIndexService {
         concurrency: () => (this.engineBusy ? 1 : this.options.concurrency),
         extensions: SUPPORTED_EXTENSIONS,
         quick: !task.full,
-        forceFiles: task.forceFiles,
+        files: task.files,
         parserVersion: this.options.versions.parserVersion,
         zobristVersion: this.options.versions.zobristVersion,
         sortEntries: this.options.sortEntries,
@@ -601,7 +606,7 @@ export class RecordIndexService {
         now,
       });
       root.state = RecordIndexRootState.IDLE;
-      root.rebuilding = false;
+      root.rebuilding = root.rebuilding && !!task.files;
       this.log(
         "info",
         `record index: updated ${root.config.path}: added=${result.added} removed=${result.removed} errors=${result.errors}`,
@@ -638,6 +643,13 @@ export class RecordIndexService {
         index.collectGarbage();
       } catch (e) {
         this.log("warn", `record index: failed to collect garbage: ${e}`);
+      }
+      // 一時停止している自動更新などが残っている場合
+      if (
+        root.state === RecordIndexRootState.IDLE &&
+        this.queue.some((t) => t.rootId === task.rootId)
+      ) {
+        root.state = RecordIndexRootState.WAITING;
       }
       this.emitStatus();
     }

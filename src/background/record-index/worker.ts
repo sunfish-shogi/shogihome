@@ -4,7 +4,7 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { RecordIndexWasm, IndexedGame } from "./wasm.js";
 import { indexFile, RetryableIndexError } from "./indexer.js";
-import { WorkerRequest, WorkerResponse } from "./worker-protocol.js";
+import { WorkerParsingNotice, WorkerRequest, WorkerResponse } from "./worker-protocol.js";
 
 const { wasmPath } = workerData as { wasmPath: string };
 let wasm: RecordIndexWasm | undefined;
@@ -21,6 +21,8 @@ parentPort!.on("message", async (request: WorkerRequest) => {
   try {
     const result: IndexedGame | Error = await indexFile(getWasm(), request.absPath, {
       autoDetect: request.autoDetect,
+      onParsing: () =>
+        parentPort!.postMessage({ id: request.id, parsing: true } satisfies WorkerParsingNotice),
     });
     response =
       result instanceof Error
