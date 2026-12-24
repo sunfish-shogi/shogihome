@@ -89,12 +89,25 @@ function isNotFoundError(e: unknown): boolean {
   return code === "ENOENT" || code === "ENOTDIR";
 }
 
-async function statOrUndefined(file: string): Promise<fs.BigIntStats | undefined> {
+/**
+ * ルートを利用できることを確かめて stat の結果を返す。利用できない場合は RootUnavailableError を投げる。
+ * @param initial スキャンを始めた時点の結果。指定した場合は、同じファイルシステムにあることも確かめる
+ *   (マウントを解除すると、マウント先が空のディレクトリとして見える場合があるため)
+ */
+export async function checkRoot(
+  rootPath: string,
+  initial?: fs.BigIntStats,
+): Promise<fs.BigIntStats> {
+  let stat: fs.BigIntStats;
   try {
-    return await fs.promises.stat(file, { bigint: true });
-  } catch {
-    return undefined;
+    stat = await fs.promises.stat(rootPath, { bigint: true });
+  } catch (e) {
+    throw new RootUnavailableError(rootPath, e);
   }
+  if (!stat.isDirectory() || (initial && stat.dev !== initial.dev)) {
+    throw new RootUnavailableError(rootPath);
+  }
+  return stat;
 }
 
 /** ファイルを stat する。存在しない場合は undefined、それ以外のエラーの場合は "failed" を返す。 */
@@ -107,17 +120,54 @@ async function statFile(file: string): Promise<fs.BigIntStats | undefined | "fai
 }
 
 /**
+ * スキャンの対象になるファイルを 1 つだけ調べる。スキャンで見つけた場合と同じ結果を返す。
+ * 相対パスはファイルシステム上の名前にするため、大文字と小文字の違いなどで引数と異なる場合がある。
+ * @returns 存在しない場合や、スキャンの対象にならない場合は undefined
+ */
+export async function scanFile(
+  rootPath: string,
+  relPath: string,
+  extensions: string[],
+): Promise<ScannedFile | undefined> {
+  try {
+    const realRoot = await fs.promises.realpath(rootPath);
+    const realPath = await fs.promises.realpath(path.join(rootPath, ...relPath.split("/")));
+    const names = path.relative(realRoot, realPath).split(path.sep);
+    // シンボリックリンクの先がルートの外側にある場合
+    if (names[0] === ".." || path.isAbsolute(names.join(path.sep))) {
+      return undefined;
+    }
+    if (
+      names.slice(0, -1).some(isExcludedDirectory) ||
+      !extensions.includes(path.extname(realPath).toLowerCase())
+    ) {
+      return undefined;
+    }
+    const stat = await fs.promises.stat(realPath, { bigint: true });
+    return stat.isFile()
+      ? { relPath: names.join("/"), size: stat.size, mtimeNs: stat.mtimeNs }
+      : undefined;
+  } catch (e) {
+    if (isNotFoundError(e)) {
+      return undefined;
+    }
+    throw e;
+  }
+}
+
+/**
  * ディレクトリを深さ優先 (行きがけ順・名前順) にたどる。
  * この順序は paths.ts の compareDirs の順と一致する。
+ *
+ * ディレクトリやファイルが存在しない場合は、削除されたのか、ドライブの取り外しなどでルートごと
+ * 利用できなくなったのかを確かめ、後者の場合は RootUnavailableError を投げる
+ * (残りの棋譜を全て削除されたものとして扱わないため)。
  */
 export async function* scanRoot(
   rootPath: string,
   options: ScanOptions,
 ): AsyncGenerator<ScannedDirectory> {
-  const rootStat = await statOrUndefined(rootPath);
-  if (!rootStat || !rootStat.isDirectory()) {
-    throw new RootUnavailableError(rootPath);
-  }
+  const rootStat = await checkRoot(rootPath);
   const extensions = new Set(options.extensions.map((e) => e.toLowerCase()));
   const previous = options.previousDirectories;
   const stack: string[] = [""];
@@ -133,6 +183,7 @@ export async function* scanRoot(
     } catch (e) {
       if (isNotFoundError(e)) {
         // 走査の途中で削除されたディレクトリ
+        await checkRoot(rootPath, rootStat);
         continue;
       }
       yield unavailableDirectory(relDir);
@@ -158,7 +209,9 @@ export async function* scanRoot(
         if (relDir === "") {
           throw new RootUnavailableError(rootPath, e);
         }
-        if (!isNotFoundError(e)) {
+        if (isNotFoundError(e)) {
+          await checkRoot(rootPath, rootStat);
+        } else {
           yield unavailableDirectory(relDir);
         }
         continue;
@@ -181,13 +234,16 @@ export async function* scanRoot(
       fileNames.sort(compareStrings);
       const files: ScannedFile[] = [];
       let failed = false;
+      let missing = false;
       for (let i = 0; i < fileNames.length && !failed; i += STAT_CONCURRENCY) {
         const names = fileNames.slice(i, i + STAT_CONCURRENCY);
         const stats = await Promise.all(names.map((n) => statFile(path.join(absDir, n))));
         for (const [j, stat] of stats.entries()) {
           if (stat === "failed") {
             failed = true;
-          } else if (stat && stat.isFile()) {
+          } else if (!stat) {
+            missing = true;
+          } else if (stat.isFile()) {
             files.push({
               relPath: joinRelPath(relDir, names[j]),
               size: stat.size,
@@ -195,6 +251,9 @@ export async function* scanRoot(
             });
           }
         }
+      }
+      if (missing) {
+        await checkRoot(rootPath, rootStat);
       }
       if (failed) {
         // 削除以外の理由で stat できないファイルがある場合は、削除と区別できるように

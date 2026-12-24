@@ -2,10 +2,19 @@
 // スキャンした実ファイルとインデクスを突き合わせ、追加・変更されたファイルを読み込んでセグメントを書き、
 // 削除・変更されたファイルの gameId を無効にする。仕様は specs/record-index.md の「ファイルの増減の扱い」。
 
+import { BigIntStats } from "node:fs";
 import { ManifestError } from "./manifest.js";
 import { baseOf, compareDirs, comparePaths, compareStrings, dirOf } from "./paths.js";
-import { IndexedFile, RootIndex } from "./root.js";
-import { ScannedDirectory, ScannedFile, scanRoot, ScanCanceledError } from "./scan.js";
+import { CommitChange, IndexedFile, RootIndex } from "./root.js";
+import {
+  checkRoot,
+  RootUnavailableError,
+  ScannedDirectory,
+  ScannedFile,
+  scanFile,
+  scanRoot,
+  ScanCanceledError,
+} from "./scan.js";
 import { SegmentBuilder } from "./segment.js";
 import { IndexedGame } from "./wasm.js";
 import { RetryableIndexError } from "./indexer.js";
@@ -27,11 +36,11 @@ export type UpdateOptions = {
   /** 簡易スキャン (前回からディレクトリの mtime が変わっていないディレクトリを列挙しない) */
   quick: boolean;
   /**
-   * 大きさと mtime が変わっていなくても読み直すファイル (保存時の通知)。
-   * 短い間隔で上書きすると、大きさが同じで mtime も変わらない場合があるため。
-   * これらのファイルのディレクトリは、簡易スキャンでも列挙する。
+   * 指定した場合は、スキャンをせずにこれらのファイルだけを更新する (保存時の通知)。
+   * 短い間隔で上書きすると、大きさが同じで mtime も変わらない場合があるため、
+   * 大きさと mtime が変わっていなくても読み直す。
    */
-  forceFiles?: Set<string>;
+  files?: Set<string>;
   parserVersion: number;
   zobristVersion: number;
   sortEntries: (data: Uint8Array) => void;
@@ -104,7 +113,140 @@ class IndexedFileGroups {
   }
 }
 
+/** 読み込んだ棋譜をセグメントに加える。 */
+function addGame(builder: SegmentBuilder, gameId: number, file: ScannedFile, game: IndexedGame) {
+  builder.addGame(
+    {
+      gameId,
+      relPath: file.relPath,
+      size: file.size,
+      mtimeNs: file.mtimeNs,
+      result: game.result,
+      date: game.date,
+      black: game.black,
+      white: game.white,
+      tournament: game.tournament,
+      startDatetime: game.startDatetime,
+    },
+    game,
+  );
+}
+
+function buildSegment(builder: SegmentBuilder, options: UpdateOptions): CommitChange["segment"] {
+  return builder.gameCount > 0
+    ? {
+        data: builder.build(options.zobristVersion, options.sortEntries),
+        games: builder.gameCount,
+        entries: builder.size,
+      }
+    : undefined;
+}
+
+/** ファイルを読み込む。例外も Error として返す。 */
+async function indexScannedFile(
+  options: UpdateOptions,
+  file: ScannedFile,
+): Promise<IndexedGame | Error> {
+  try {
+    return await options.indexer(file.relPath);
+  } catch (e) {
+    return e instanceof Error ? e : new Error(String(e));
+  }
+}
+
+/**
+ * 指定したファイルだけを更新する。他のファイルの変更は反映しない。
+ * スキャンはしないため、スキャンの日時は変更しない。
+ * ディレクトリの表も、一時的に読めなかったファイルのディレクトリを除いて変更しない。
+ */
+async function updateFiles(options: UpdateOptions, relPaths: Set<string>): Promise<UpdateResult> {
+  const { index } = options;
+  const result: UpdateResult = { added: 0, removed: 0, errors: 0 };
+  const rootStat = await checkRoot(options.rootPath);
+  const files = new Map<string, ScannedFile>();
+  /** 古い棋譜やエラーを取り除く相対パス */
+  const targets = new Set<string>();
+  // ディレクトリ名に "__proto__" などがあっても自身のプロパティになるように、プロトタイプの無いオブジェクトを使う
+  const directories: Record<string, string> = Object.assign(
+    Object.create(null),
+    index.manifest.directories,
+  );
+  let hasUnavailable = false;
+  for (const relPath of relPaths) {
+    let file: ScannedFile | undefined;
+    try {
+      file = await scanFile(options.rootPath, relPath, options.extensions);
+    } catch {
+      // 一時的に読めない場合は前回の内容を残す。上書き保存ではディレクトリの mtime が変わらないため、
+      // 次の簡易スキャンで必ず列挙するように印を付ける (名前の大文字と小文字が違う可能性がある)
+      const dir = dirOf(relPath).toLowerCase();
+      const relDirs = Object.keys(directories);
+      const matched = relDirs.filter((relDir) => relDir.toLowerCase() === dir);
+      // シンボリックリンクを通したパスなどで実際のディレクトリが分からない場合は、全てのディレクトリに印を付ける
+      for (const relDir of matched.length > 0 ? matched : relDirs) {
+        directories[relDir] = UNAVAILABLE_DIRECTORY_MTIME;
+        hasUnavailable = true;
+      }
+      continue;
+    }
+    // 存在しない場合や、ファイルシステム上の名前が違う場合は、元の名前の棋譜を取り除く
+    targets.add(relPath);
+    if (file) {
+      targets.add(file.relPath);
+      files.set(file.relPath, file);
+    }
+  }
+  const deletedGameIds: number[] = [];
+  for (const file of index.files()) {
+    if (file.gameId !== undefined && targets.has(file.relPath)) {
+      deletedGameIds.push(file.gameId);
+      result.removed++;
+    }
+  }
+  const errors = index.manifest.errors.filter((e) => !targets.has(e.relPath));
+  if (
+    !hasUnavailable &&
+    files.size === 0 &&
+    deletedGameIds.length === 0 &&
+    errors.length === index.manifest.errors.length
+  ) {
+    return result;
+  }
+  const builder = new SegmentBuilder();
+  let nextGameId = index.manifest.nextGameId;
+  for (const file of files.values()) {
+    if (options.isCanceled?.()) {
+      throw new ScanCanceledError();
+    }
+    const game = await indexScannedFile(options, file);
+    if (game instanceof Error) {
+      const retryable = game instanceof RetryableIndexError;
+      insertError(errors, file, game.message, options.parserVersion, retryable);
+      result.errors++;
+    } else {
+      addGame(builder, nextGameId++, file, game);
+      result.added++;
+    }
+  }
+  // 存在しなかった理由や読めなかった理由が、ルートを利用できないためではないことを確かめる
+  await checkRoot(options.rootPath, rootStat);
+  if (options.isCanceled?.()) {
+    throw new ScanCanceledError();
+  }
+  index.commit({
+    segment: buildSegment(builder, options),
+    deletedGameIds,
+    nextGameId,
+    errors,
+    directories: hasUnavailable ? directories : undefined,
+  });
+  return result;
+}
+
 export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> {
+  if (options.files) {
+    return updateFiles(options, options.files);
+  }
   const { index } = options;
   const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
   const now = options.now ?? Date.now;
@@ -121,6 +263,8 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
   let pending: Pending = { files: [], deletedGameIds: [] };
   let scannedDirectories = 0;
   let indexedFiles = 0;
+  /** スキャンを始めた時点のルート */
+  let rootStat: BigIntStats | undefined;
 
   const progress = () => {
     options.onProgress?.({
@@ -169,12 +313,7 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
         }
         const pendingFile = batch.files[cursor++];
         const file = pendingFile.file;
-        let game: IndexedGame | Error;
-        try {
-          game = await options.indexer(file.relPath);
-        } catch (e) {
-          game = e instanceof Error ? e : new Error(String(e));
-        }
+        const game = await indexScannedFile(options, file);
         if (game instanceof Error) {
           batchErrors.push({
             file,
@@ -182,21 +321,7 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
             retryable: game instanceof RetryableIndexError,
           });
         } else {
-          builder.addGame(
-            {
-              gameId: nextGameId++,
-              relPath: file.relPath,
-              size: file.size,
-              mtimeNs: file.mtimeNs,
-              result: game.result,
-              date: game.date,
-              black: game.black,
-              white: game.white,
-              tournament: game.tournament,
-              startDatetime: game.startDatetime,
-            },
-            game,
-          );
+          addGame(builder, nextGameId++, file, game);
           result.added++;
         }
         // 新しい内容を読み終えたので、置き換える古い棋譜を無効にする
@@ -218,19 +343,21 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
       insertError(errors, e.file, e.message, options.parserVersion, e.retryable);
       result.errors++;
     }
+    // 途中でルートを利用できなくなった場合は、読み終えた棋譜だけを反映し、スキャンを完了したものとして扱わない。
+    // - マウントを解除すると、エラーにならずに空のディレクトリとして列挙される場合があるため、削除を反映しない
+    // - 読めなかったファイルをエラーとして記録して、古い棋譜を無効にしない
+    let unavailable: RootUnavailableError | undefined;
+    try {
+      await checkRoot(options.rootPath, rootStat);
+    } catch (e) {
+      unavailable = e as RootUnavailableError;
+    }
     const canceled = options.isCanceled?.() ?? false;
-    const completed = final && !canceled;
+    const completed = final && !canceled && !unavailable;
     index.commit({
-      segment:
-        builder.gameCount > 0
-          ? {
-              data: builder.build(options.zobristVersion, options.sortEntries),
-              games: builder.gameCount,
-              entries: builder.size,
-            }
-          : undefined,
+      segment: buildSegment(builder, options),
       deletedGameIds: [
-        ...batch.deletedGameIds,
+        ...(unavailable ? [] : batch.deletedGameIds),
         ...replacedGameIds,
         ...(completed ? replacedByErrors : []),
       ],
@@ -243,6 +370,9 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
     });
     if (canceled) {
       throw new ScanCanceledError();
+    }
+    if (unavailable) {
+      throw unavailable;
     }
   };
 
@@ -310,10 +440,7 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
         j++;
         await flushIfFull();
       } else {
-        const same =
-          indexed.size === scanned.size &&
-          indexed.mtimeNs === scanned.mtimeNs &&
-          !options.forceFiles?.has(scanned.relPath);
+        const same = indexed.size === scanned.size && indexed.mtimeNs === scanned.mtimeNs;
         // 一時的な可能性があるエラーと、古いパーサーでのエラーは読み直す
         const retryError =
           indexed.error !== undefined &&
@@ -343,14 +470,13 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
 
   /**
    * 簡易スキャンでも列挙するディレクトリ。
-   * - 書き込みを通知されたファイルのディレクトリ
    * - 古いパーサーで読み込みに失敗したファイルのディレクトリ (アプリの更新でパーサーを直した場合に、
    *   ディレクトリの mtime が変わっていなくても読み直すため)
    * - 一時的な可能性があるエラーで読めなかったファイルのディレクトリ (読めるようになっても
    *   ディレクトリの mtime は変わらないため)
    */
   function forceDirectories(): Set<string> {
-    const dirs = new Set([...(options.forceFiles || [])].map(dirOf));
+    const dirs = new Set<string>();
     for (const error of index.manifest.errors) {
       if (error.retryable || error.parserVersion < options.parserVersion) {
         dirs.add(dirOf(error.relPath));
@@ -360,6 +486,7 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
   }
 
   async function scanAndFlush(): Promise<UpdateResult> {
+    rootStat = await checkRoot(options.rootPath);
     try {
       for await (const dir of scanRoot(options.rootPath, {
         extensions: options.extensions,

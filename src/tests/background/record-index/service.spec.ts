@@ -485,6 +485,46 @@ describe("record-index/service", () => {
     }
   });
 
+  it("saved files are updated without resuming paused automatic updates", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif("７六歩(77)"));
+    const { service } = newService(dirs.index);
+    service.start();
+    try {
+      service.addRoot(dirs.root, defaultRecordIndexRootOptions);
+      await service.waitForIdle();
+      // エンジンを使っている間に、自動更新の予約と棋譜の保存が重なる
+      writeFile(dirs.root, "b.kif", kif("２六歩(27)"));
+      writeFile(dirs.root, "sub/c.kif", kif("２六歩(27)"));
+      service.setEngineBusy(true);
+      service.scheduleAutoUpdates();
+      for (const relPath of ["a.kif", "sub/saved.kif"]) {
+        writeFile(dirs.root, relPath, kif("５六歩(57)"));
+        service.notifySaved(resolveRelPath(dirs.root, relPath));
+      }
+      await service.waitForIdle();
+      // 保存した棋譜だけを反映し、自動更新は一時停止したままにする
+      expect(service.getStatus().roots[0]).toMatchObject({
+        state: RecordIndexRootState.WAITING,
+        paused: true,
+        gameCount: 2,
+      });
+      expect(await service.search("tab", InitialPositionSFEN.STANDARD)).toMatchObject({
+        total: 2,
+        nextMoves: [expect.objectContaining({ usi: "5g5f", count: 2 })],
+      });
+      service.setEngineBusy(false);
+      await service.waitForIdle();
+      expect(service.getStatus().roots[0]).toMatchObject({
+        state: RecordIndexRootState.IDLE,
+        paused: false,
+        gameCount: 4,
+      });
+    } finally {
+      await service.close();
+    }
+  });
+
   it("pause automatic updates while engines are running", async () => {
     const dirs = newDirs();
     writeFile(dirs.root, "a.kif", kif("７六歩(77)"));

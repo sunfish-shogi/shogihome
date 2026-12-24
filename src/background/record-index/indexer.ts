@@ -32,6 +32,8 @@ export type IndexFileOptions = {
   /** アプリ設定の textDecodingRule が自動判定かどうか */
   autoDetect: boolean;
   maxFileSize?: number;
+  /** ファイルを読み終えて、解析を始めるときに呼ぶ */
+  onParsing?: () => void;
 };
 
 /** ファイルを読み込み、インデクスに入れる情報を返す。読み込めない場合は Error を返す。 */
@@ -55,6 +57,7 @@ export async function indexFile(
   } catch (e) {
     return new RetryableIndexError(e instanceof Error ? e.message : String(e), { cause: e });
   }
+  options.onParsing?.();
   const text = decodeRecordFileContent(data, format.file, { autoDetect: options.autoDetect });
   return wasm.indexRecord(format.index, text);
 }
