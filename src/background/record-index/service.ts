@@ -39,6 +39,58 @@ type RootsFile = {
   roots: RootConfig[];
 };
 
+/** roots.json の内容が壊れている (読み直しても直らない) ことを表すエラー */
+class InvalidRootsFileError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "InvalidRootsFileError";
+  }
+}
+
+function isRootsFile(data: unknown): data is RootsFile {
+  const file = data as RootsFile | null;
+  return (
+    typeof file === "object" &&
+    file !== null &&
+    Number.isInteger(file.nextId) &&
+    Array.isArray(file.roots) &&
+    file.roots.every(
+      (root) =>
+        typeof root?.id === "string" &&
+        typeof root.path === "string" &&
+        typeof root.realPath === "string" &&
+        typeof root.options === "object" &&
+        root.options !== null,
+    )
+  );
+}
+
+/**
+ * roots.json を読む。存在しない場合 (初回) は空の一覧を返す。
+ * それ以外の理由で読めない場合は例外を投げる (空の一覧とみなして上書きすると、登録情報が失われるため)。
+ */
+function readRootsFile(file: string): RootsFile {
+  let text: string;
+  try {
+    text = fs.readFileSync(file, "utf-8");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+      return { nextId: 0, roots: [] };
+    }
+    throw e;
+  }
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    throw new InvalidRootsFileError(`roots.json is broken: ${e}`, { cause: e });
+  }
+  if (!isRootsFile(data)) {
+    throw new InvalidRootsFileError("roots.json is broken: unexpected structure");
+  }
+  return data;
+}
+
 export type ServiceOptions = {
   /** record-index ディレクトリ (roots.json・index.lock・<rootId>/ を置く) */
   baseDir: string;
@@ -181,13 +233,39 @@ export class RecordIndexService {
   /** 書き込みロックを取り、ルートを開く。ロックを取れない場合は読み取り専用で開く。 */
   start(): void {
     fs.mkdirSync(this.options.baseDir, { recursive: true });
-    this.tryLock();
-    this.loadRoots();
-    if (!this.writable) {
-      this.lockTimer = setInterval(() => this.retryLock(), LOCK_RETRY_INTERVAL_MS);
-      this.lockTimer.unref?.();
+    if (!this.tryBecomeWriter()) {
+      this.reloadRoots();
+      this.startLockTimer();
     }
     this.emitStatus();
+  }
+
+  private startLockTimer(): void {
+    clearInterval(this.lockTimer);
+    this.lockTimer = setInterval(() => this.retryLock(), LOCK_RETRY_INTERVAL_MS);
+    this.lockTimer.unref?.();
+  }
+
+  /**
+   * 書き込みロックを取り、登録情報を読んでルートを書き込み用に開く。
+   * 登録情報を読めない場合は、上書きして失わないように、ロックを解放して読み取り専用のままにする。
+   * @returns 書き込み側になったかどうか
+   */
+  private tryBecomeWriter(): boolean {
+    if (!this.tryLock()) {
+      return false;
+    }
+    let file: RootsFile;
+    try {
+      file = this.readRootsForWriter();
+    } catch (e) {
+      this.log("error", `record index: failed to read the registered folders: ${e}`);
+      this.unlock();
+      return false;
+    }
+    this.closeIndexes();
+    this.applyRoots(file);
+    return true;
   }
 
   private tryLock(): boolean {
@@ -197,6 +275,7 @@ export class RecordIndexService {
         stale: 10_000,
         update: 5_000,
         realpath: false,
+        onCompromised: (e) => this.onLockCompromised(e),
       });
       return true;
     } catch {
@@ -205,30 +284,89 @@ export class RecordIndexService {
     }
   }
 
+  private unlock(): void {
+    try {
+      this.releaseLock?.();
+    } catch {
+      // ロックが既に解放されている
+    }
+    this.releaseLock = undefined;
+  }
+
   /** 書き込み側が終了してロックが解放されたら、書き込み側になる。 */
   private retryLock(): void {
-    if (this.closed || this.writable || !this.tryLock()) {
+    if (this.closed || this.writable || !this.tryBecomeWriter()) {
       return;
     }
     clearInterval(this.lockTimer);
     this.lockTimer = undefined;
     this.log("info", "record index: acquired the write lock");
-    for (const root of this.roots) {
-      root.index?.close();
-      root.index = undefined;
-    }
-    this.loadRoots();
     this.scheduleAutoUpdates();
     this.emitStatus();
   }
 
-  private loadRoots(): void {
-    let file: RootsFile = { nextId: 0, roots: [] };
-    try {
-      file = JSON.parse(fs.readFileSync(this.rootsFile, "utf-8")) as RootsFile;
-    } catch {
-      // 初回は roots.json が無い
+  /**
+   * 書き込みロックを失った場合に呼ばれる。スリープなどでロックを更新できない間に、
+   * 別のアプリが期限切れとみなしてロックを取った場合など。
+   * 2 つのアプリが同時に書き込まないように、実行中の更新を中断して読み取り専用に切り替える。
+   */
+  private onLockCompromised(e: Error): void {
+    this.releaseLock = undefined;
+    // 実行中の更新は index を保持しているため、閉じるだけではなく書き込みも禁止する
+    for (const root of this.roots) {
+      root.index?.setReadOnly();
     }
+    if (this.closed) {
+      return;
+    }
+    this.log("warn", `record index: lost the write lock: ${e.message}`);
+    this.queue = [];
+    for (const root of this.roots) {
+      root.rebuilding = false;
+      if (root.state === RecordIndexRootState.WAITING) {
+        root.state = RecordIndexRootState.IDLE;
+      }
+    }
+    this.closeIndexes();
+    this.reloadRoots();
+    this.startLockTimer();
+    this.emitStatus();
+  }
+
+  private closeIndexes(): void {
+    for (const root of this.roots) {
+      root.index?.close();
+      root.index = undefined;
+    }
+  }
+
+  /** 書き込み側として登録情報を読む。壊れている場合は、ファイルを残すために名前を変えてから空の一覧を返す。 */
+  private readRootsForWriter(): RootsFile {
+    try {
+      return readRootsFile(this.rootsFile);
+    } catch (e) {
+      if (!(e instanceof InvalidRootsFileError)) {
+        throw e;
+      }
+      const backup = `${this.rootsFile}.broken-${Date.now()}`;
+      fs.renameSync(this.rootsFile, backup);
+      this.log("error", `record index: ${e.message}: moved to ${backup}`);
+      return { nextId: 0, roots: [] };
+    }
+  }
+
+  /** 読み取り専用の場合に登録情報を読み直す。読めない場合は前回の内容のままにして、次の機会に読み直す。 */
+  private reloadRoots(): void {
+    let file: RootsFile;
+    try {
+      file = readRootsFile(this.rootsFile);
+    } catch {
+      return;
+    }
+    this.applyRoots(file);
+  }
+
+  private applyRoots(file: RootsFile): void {
     this.nextRootId = file.nextId;
     const existing = new Map(this.roots.map((r) => [r.config.id, r]));
     // 別のアプリが登録を解除したルートのインデクスを閉じる (読み取り専用で読み直した場合)
@@ -269,8 +407,17 @@ export class RecordIndexService {
   private saveRoots(): void {
     const file: RootsFile = { nextId: this.nextRootId, roots: this.roots.map((r) => r.config) };
     const tmp = `${this.rootsFile}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(file, undefined, 2));
+    // 名前を変えた後に電源が切れても中身が失われないように、先にディスクへ書き出す
+    fs.writeFileSync(tmp, JSON.stringify(file, undefined, 2), { flush: true });
     fs.renameSync(tmp, this.rootsFile);
+  }
+
+  /** 新しいルートの ID を割り当てる。登録情報を失って残っているインデクスのディレクトリとは重ならないようにする。 */
+  private allocateRootId(): string {
+    while (fs.existsSync(path.join(this.options.baseDir, `${this.nextRootId}`))) {
+      this.nextRootId++;
+    }
+    return `${this.nextRootId++}`;
   }
 
   /** 状態を返す。読み取り専用の場合は、書き込み側のアプリによる変更を読み直してから返す。 */
@@ -287,7 +434,7 @@ export class RecordIndexService {
     if (this.writable) {
       return;
     }
-    this.loadRoots();
+    this.reloadRoots();
     for (const root of this.roots) {
       root.index?.reloadIfUpdated();
     }
@@ -381,7 +528,7 @@ export class RecordIndexService {
         this.removeRoot(root.config.id);
       }
     }
-    const id = `${this.nextRootId++}`;
+    const id = this.allocateRootId();
     const root: RootRuntime = {
       config: { id, path: rootPath, realPath, options },
       state: RecordIndexRootState.IDLE,
@@ -590,7 +737,9 @@ export class RecordIndexService {
         zobristVersion: this.options.versions.zobristVersion,
         sortEntries: this.options.sortEntries,
         // 自動更新はエンジンを使い始めたら中断し、順番待ちに戻す (書き出し済みの分から再開できる)
-        isCanceled: () => root.cancel || this.closed || (task.auto && this.engineBusy),
+        // 書き込みロックを失った場合も中断する (index が読み取り専用になる)
+        isCanceled: () =>
+          index.readOnly || root.cancel || this.closed || (task.auto && this.engineBusy),
         onProgress: (progress) => {
           root.progress = progress;
           if (now() - lastEmit >= 500) {
@@ -609,9 +758,9 @@ export class RecordIndexService {
     } catch (e) {
       if (e instanceof RootUnavailableError) {
         root.state = RecordIndexRootState.UNAVAILABLE;
-      } else if (e instanceof ScanCanceledError) {
+      } else if (e instanceof ScanCanceledError || index.readOnly) {
         root.state = RecordIndexRootState.IDLE;
-        if (task.auto && this.engineBusy && !root.cancel && !this.closed) {
+        if (task.auto && this.engineBusy && !index.readOnly && !root.cancel && !this.closed) {
           this.queue.unshift(task);
           root.state = RecordIndexRootState.WAITING;
         }
@@ -782,11 +931,6 @@ export class RecordIndexService {
     for (const id of [...this.sessions.keys()]) {
       this.deleteSession(id);
     }
-    try {
-      this.releaseLock?.();
-    } catch {
-      // ロックが既に解放されている
-    }
-    this.releaseLock = undefined;
+    this.unlock();
   }
 }

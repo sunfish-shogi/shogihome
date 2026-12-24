@@ -286,9 +286,18 @@ export class RootIndex implements IndexView {
     readonly dir: string,
     private versions: ManifestVersions,
     manifest: Manifest,
-    readonly readOnly = false,
+    private _readOnly = false,
   ) {
     this._manifest = manifest;
+  }
+
+  get readOnly(): boolean {
+    return this._readOnly;
+  }
+
+  /** 以後の書き込みを禁止する (更新の途中で書き込みロックを失った場合)。 */
+  setReadOnly(): void {
+    this._readOnly = true;
   }
 
   /**
@@ -582,6 +591,9 @@ export class RootIndex implements IndexView {
    * 削除に失敗したファイル (Windows で別のプロセスが開いている場合など) は残し、次の機会に削除する。
    */
   collectGarbage(retentionMs = DEFAULT_GENERATION_RETENTION_MS, now = Date.now()): void {
+    if (this.readOnly) {
+      return;
+    }
     const generations = listManifestGenerations(this.dir);
     const keep = new Set([this._manifest.generation, this._manifest.generation - 1]);
     const referenced = new Set<string>();
