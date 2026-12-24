@@ -686,6 +686,117 @@ sfen lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1
     expect(entry?.wonWhite).toBe(baselineWonWhite + 2);
   });
 
+  describe("importBookMoves - existing moves", () => {
+    const initialSfen = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
+
+    async function find(session: number, usi: string) {
+      const entry = await searchBookEntry(session, initialSfen);
+      return entry?.moves.find((m) => m.usi === usi);
+    }
+
+    // 初期局面で 1 手だけ指した棋譜を、解析結果のコメントを付けて取り込む。
+    async function importScoredMove(
+      usi: "2g2f" | "7g7f",
+      info?: { score: number; depth?: number },
+    ): Promise<void> {
+      const move = { "2g2f": "２六歩(27)", "7g7f": "７六歩(77)" }[usi];
+      const lines = ["手合割：平手", "手数----指手---------消費時間--", `   1 ${move}`];
+      if (info) {
+        lines.push(`*#評価値=${info.score}`);
+        if (info.depth !== undefined) {
+          lines.push(`*#深さ=${info.depth}`);
+        }
+      }
+      const recordPath = path.join(tmpdir, "import-scored-move.kifu");
+      fs.writeFileSync(recordPath, lines.join("\n") + "\n");
+      await importBookMoves(defaultBookSession, {
+        ...defaultBookImportSettings(),
+        sourceType: SourceType.FILE,
+        sourceRecordFile: recordPath,
+      });
+    }
+
+    describe.each([
+      { mode: "in-memory", forceOnTheFly: false },
+      { mode: "on-the-fly", forceOnTheFly: true },
+    ])("$mode", ({ mode, forceOnTheFly }) => {
+      it.each([
+        { source: "yaneuraou.ybb", dest: `import-existing-${mode}.ybb` },
+        { source: "yaneuraou.db", dest: `import-existing-${mode}.db` },
+      ])("$source", async ({ source, dest }) => {
+        await openBook(defaultBookSession, `src/tests/testdata/book/${source}`, { forceOnTheFly });
+        expect(getBookInfo(defaultBookSession).type).toBe(mode);
+        const before = await find(defaultBookSession, "2g2f");
+        expect(before).toMatchObject({ score: 63, depth: 27 });
+        // 評価値の無い棋譜を取り込んでも、元の評価値は変わらない
+        await importScoredMove("2g2f");
+        expect(await find(defaultBookSession, "2g2f")).toMatchObject({ score: 63, depth: 27 });
+        // 元より読みが浅い評価値は取り込まない
+        await importScoredMove("2g2f", { score: 10, depth: 26 });
+        expect(await find(defaultBookSession, "2g2f")).toMatchObject({ score: 63, depth: 27 });
+        // 元より読みが深い評価値は取り込む
+        await importScoredMove("7g7f", { score: 30, depth: 40 });
+        expect(await find(defaultBookSession, "7g7f")).toMatchObject({ score: 30, depth: 40 });
+
+        const output = path.join(tmpdir, dest);
+        await saveBook(defaultBookSession, output);
+        const { session } = await openBookAsNewSession(output, { forceOnTheFly });
+        try {
+          expect(await find(session, "2g2f")).toMatchObject({ score: 63, depth: 27 });
+          expect(await find(session, "7g7f")).toMatchObject({ score: 30, depth: 40 });
+        } finally {
+          closeBookSession(session);
+        }
+      });
+
+      it("apery.bin", async () => {
+        await openBook(defaultBookSession, "src/tests/testdata/book/apery.bin", { forceOnTheFly });
+        expect(getBookInfo(defaultBookSession).type).toBe(mode);
+        expect(await find(defaultBookSession, "2g2f")).toMatchObject({ score: 30, count: 100 });
+        // 評価値の無い棋譜を取り込んでも、元の評価値は変わらず、回数だけが増える
+        await importScoredMove("2g2f");
+        const expected = { usi: "2g2f", score: 30, count: 101 };
+        expect(await find(defaultBookSession, "2g2f")).toMatchObject(expected);
+
+        const output = path.join(tmpdir, `import-existing-${mode}.bin`);
+        await saveBook(defaultBookSession, output);
+        const { session } = await openBookAsNewSession(output, { forceOnTheFly });
+        try {
+          expect(await find(session, "2g2f")).toMatchObject(expected);
+        } finally {
+          closeBookSession(session);
+        }
+      });
+
+      it("yaneuraou.ybb: new move without score", async () => {
+        await openBook(defaultBookSession, "src/tests/testdata/book/yaneuraou.ybb", {
+          forceOnTheFly,
+        });
+        const sfen = "lnsgkgsnl/1r5b1/ppppppppp/9/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL w - 1";
+        expect(await searchBookEntry(defaultBookSession, sfen)).toBeNull();
+        const recordPath = path.join(tmpdir, "import-new-move.sfen");
+        fs.writeFileSync(recordPath, "position startpos moves 2g2f 8c8d\n");
+        await importBookMoves(defaultBookSession, {
+          ...defaultBookImportSettings(),
+          sourceType: SourceType.FILE,
+          sourceRecordFile: recordPath,
+        });
+        // YBB 形式では評価値を省略できないため 0 になる
+        const expected = [{ usi: "8c8d", score: 0 }];
+        expect((await searchBookEntry(defaultBookSession, sfen))?.moves).toMatchObject(expected);
+        // 保存せずに変換した場合も同じ
+        const output = path.join(tmpdir, `import-new-move-${mode}.db`);
+        await exportBook(defaultBookSession, output, "yane2016");
+        const { session } = await openBookAsNewSession(output);
+        try {
+          expect((await searchBookEntry(session, sfen))?.moves).toMatchObject(expected);
+        } finally {
+          closeBookSession(session);
+        }
+      });
+    });
+  });
+
   describe("merge", () => {
     it("yaneuraou", async () => {
       const mode = await openBook(defaultBookSession, "src/tests/testdata/book/yaneuraou.db", {
