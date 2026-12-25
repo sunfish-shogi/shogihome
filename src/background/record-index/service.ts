@@ -113,8 +113,13 @@ export type ServiceOptions = {
 const DEFAULT_FULL_SCAN_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
 /** 1 回の更新の後に行うセグメントの統合の回数の上限 */
 const MAX_COMPACTIONS_PER_TASK = 16;
-/** 書き込みロックを取り直す間隔 */
-const LOCK_RETRY_INTERVAL_MS = 60_000;
+/** 更新されなくなった書き込みロックを、期限切れとみなすまでの時間 */
+const LOCK_STALE_MS = 10_000;
+/**
+ * 書き込みロックを取り直す間隔。異常終了したインデクスホストのロックは残るため、
+ * 起動し直したホストが期限切れの後すぐに書き込み側に戻り、中断した更新を再開できるようにする。
+ */
+const LOCK_RETRY_INTERVAL_MS = 15_000;
 
 type Task = {
   rootId: string;
@@ -212,7 +217,10 @@ export class RecordIndexService {
   private running?: Promise<void>;
   private sessions = new Map<number, Session>();
   private ownerSessions = new Map<string, number>();
-  private nextSearchId = 1;
+  /** インデクスホストの起動ごとに変わる番号 */
+  private readonly instanceId = Date.now();
+  /** ホストを起動し直した後の検索が、前のホストの検索結果と取り違えられないように、起動ごとに違う番号から始める */
+  private nextSearchId = this.instanceId * 1000 + 1;
   private engineBusy = false;
   private closed = false;
 
@@ -272,7 +280,7 @@ export class RecordIndexService {
     try {
       this.releaseLock = lockfile.lockSync(this.options.baseDir, {
         lockfilePath: path.join(this.options.baseDir, "index.lock"),
-        stale: 10_000,
+        stale: LOCK_STALE_MS,
         update: 5_000,
         realpath: false,
         onCompromised: (e) => this.onLockCompromised(e),
@@ -446,6 +454,7 @@ export class RecordIndexService {
 
   private currentStatus(): RecordIndexStatus {
     return {
+      instanceId: this.instanceId,
       writable: this.writable,
       roots: this.roots.map((root) => ({
         id: root.config.id,

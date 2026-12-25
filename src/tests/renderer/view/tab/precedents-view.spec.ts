@@ -115,6 +115,27 @@ describe("PrecedentsView", () => {
     expect(wrapper.findAll(".list-item .black").map((e) => e.text())).toEqual(["B1", "B2"]);
   });
 
+  it("searches again when the index host is restarted", async () => {
+    mockAPI.getRecordIndexStatus.mockResolvedValue({ ...status(1), instanceId: 1 });
+    mockAPI.searchPrecedents.mockResolvedValueOnce(summary(1)).mockResolvedValueOnce(summary(2));
+    mockAPI.getPrecedentPage.mockImplementation(async (searchId: number) =>
+      searchId === 1 ? [item(0, "A1"), item(1, "A2")] : [item(0, "B1"), item(1, "B2")],
+    );
+    const recordIndexStore = useRecordIndexStore();
+    recordIndexStore.updateStatus({ ...status(1), instanceId: 1 });
+    const wrapper = mount(PrecedentsView, { props: { size: new RectSize(600, 300) } });
+    await vi.advanceTimersByTimeAsync(500);
+    await flushPromises();
+    expect(mockAPI.searchPrecedents).toBeCalledTimes(1);
+    expect(wrapper.findAll(".list-item .black").map((e) => e.text())).toEqual(["A1", "A2"]);
+    // 検索結果はインデクスホストが保持しているため、棋譜の数などが同じでも検索し直す
+    recordIndexStore.updateStatus({ ...status(1), instanceId: 2 });
+    await vi.advanceTimersByTimeAsync(500);
+    await flushPromises();
+    expect(mockAPI.searchPrecedents).toBeCalledTimes(2);
+    expect(wrapper.findAll(".list-item .black").map((e) => e.text())).toEqual(["B1", "B2"]);
+  });
+
   it("does not show results of the previous position while waiting", async () => {
     mockAPI.getRecordIndexStatus.mockResolvedValue(status(1));
     const nextMove = (usi: string) => ({

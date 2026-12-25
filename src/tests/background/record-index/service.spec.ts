@@ -435,6 +435,37 @@ describe("record-index/service", () => {
     }
   });
 
+  it("resumes writing soon after the previous host crashed", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif("７六歩(77)"));
+    const first = newService(dirs.index).service;
+    first.start();
+    first.addRoot(dirs.root, defaultRecordIndexRootOptions);
+    await first.waitForIdle();
+    await first.close();
+    writeFile(dirs.root, "b.kif", kif("２六歩(27)"));
+    // 異常終了したホストのロックが残っている
+    const lock = path.join(dirs.index, "index.lock");
+    fs.mkdirSync(lock);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    const { service } = newService(dirs.index);
+    try {
+      service.start();
+      expect(service.getStatus()).toMatchObject({ writable: false, roots: [{ gameCount: 1 }] });
+      // 15 秒後には期限切れになっている
+      const expired = new Date(Date.now() - 15_000);
+      fs.utimesSync(lock, expired, expired);
+      vi.advanceTimersByTime(15_000);
+      expect(service.writable).toBe(true);
+      vi.useRealTimers();
+      await service.waitForIdle();
+      expect(service.getStatus().roots).toEqual([expect.objectContaining({ gameCount: 2 })]);
+    } finally {
+      vi.useRealTimers();
+      await service.close();
+    }
+  });
+
   it("broken roots.json is kept as another file", async () => {
     const dirs = newDirs();
     writeFile(dirs.root, "a.kif", kif("７六歩(77)"));
