@@ -318,10 +318,12 @@ export class RootIndex implements IndexView {
       }
     }
     const reset = manifest !== undefined;
+    // 破棄する前の世代より新しい世代にする。読み取り専用で開いている別のアプリは、
+    // 自身の世代より新しい世代だけを読み直すため (削除できずに残ったマニフェストとも重ならない)
+    const generation = (listManifestGenerations(dir)[0] ?? -1) + 1;
     removeIndexFiles(dir);
     const empty = newManifest(versions);
-    // 削除できずに残ったマニフェストより新しい世代にする
-    empty.generation = (listManifestGenerations(dir)[0] ?? -1) + 1;
+    empty.generation = generation;
     writeManifest(dir, empty);
     const index = new RootIndex(dir, versions, empty);
     index.load();
