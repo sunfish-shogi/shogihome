@@ -37,6 +37,8 @@ export type RootConfig = {
 type RootsFile = {
   nextId: number;
   roots: RootConfig[];
+  /** 登録を解除したが、インデクスのディレクトリをまだ削除できていないルートの ID */
+  removing?: string[];
 };
 
 /** roots.json の内容が壊れている (読み直しても直らない) ことを表すエラー */
@@ -206,6 +208,8 @@ function pickCounts(s: NextMoveStat) {
 export class RecordIndexService {
   private roots: RootRuntime[] = [];
   private nextRootId = 0;
+  /** 登録を解除したが、インデクスのディレクトリをまだ削除できていないルートの ID */
+  private removing = new Set<string>();
   private releaseLock?: () => void;
   private lockTimer?: NodeJS.Timeout;
   private queue: Task[] = [];
@@ -265,6 +269,7 @@ export class RecordIndexService {
     }
     this.closeIndexes();
     this.applyRoots(file);
+    this.removeIndexDirectories();
     return true;
   }
 
@@ -375,6 +380,12 @@ export class RecordIndexService {
     const existing = new Map(this.roots.map((r) => [r.config.id, r]));
     // 別のアプリが登録を解除したルートのインデクスを閉じる (読み取り専用で読み直した場合)
     const ids = new Set(file.roots.map((config) => config.id));
+    // 誤ったディレクトリを削除しないように、ルートの ID の形をしていて登録されていないものだけにする
+    this.removing = new Set(
+      (Array.isArray(file.removing) ? file.removing : []).filter(
+        (id) => /^[0-9]+$/.test(id) && !ids.has(id),
+      ),
+    );
     for (const root of this.roots) {
       if (!ids.has(root.config.id)) {
         root.index?.close();
@@ -409,7 +420,11 @@ export class RecordIndexService {
   }
 
   private saveRoots(): void {
-    const file: RootsFile = { nextId: this.nextRootId, roots: this.roots.map((r) => r.config) };
+    const file: RootsFile = {
+      nextId: this.nextRootId,
+      roots: this.roots.map((r) => r.config),
+      ...(this.removing.size > 0 ? { removing: [...this.removing] } : {}),
+    };
     const tmp = `${this.rootsFile}.tmp`;
     // 名前を変えた後に電源が切れても中身が失われないように、先にディスクへ書き出す
     fs.writeFileSync(tmp, JSON.stringify(file, undefined, 2), { flush: true });
@@ -546,7 +561,10 @@ export class RecordIndexService {
     return { ok: true, id };
   }
 
-  /** ルートを削除する。更新中の場合は中断してから削除する。 */
+  /**
+   * ルートを削除する。更新中の場合は中断してから削除する。
+   * インデクスのディレクトリをすぐに削除できない場合も登録の解除は完了し、後で削除し直す。
+   */
   removeRoot(rootId: string): void {
     const root = this.findRoot(rootId);
     if (!root || !this.writable) {
@@ -554,11 +572,19 @@ export class RecordIndexService {
     }
     this.queue = this.queue.filter((t) => t.rootId !== rootId);
     this.roots = this.roots.filter((r) => r !== root);
+    this.removing.add(rootId);
     this.saveRoots();
+    // 開いているファイルは削除できない場合があるため、このルートを参照している検索結果を先に破棄する
+    // (前例タブは、ルートの一覧が変わったことに気付いて検索し直す)
+    for (const entry of [...this.sessions.values()]) {
+      if (entry.roots.some((r) => r.config.id === rootId)) {
+        this.deleteSession(entry.id);
+      }
+    }
     const remove = () => {
       root.index?.close();
       root.index = undefined;
-      fs.rmSync(path.join(this.options.baseDir, rootId), { recursive: true, force: true });
+      this.removeIndexDirectories();
     };
     if (root.state === RecordIndexRootState.UPDATING) {
       // 更新中のルートは、中断が完了してから削除する
@@ -568,6 +594,39 @@ export class RecordIndexService {
       remove();
     }
     this.emitStatus();
+  }
+
+  /**
+   * 登録を解除したルートのインデクスのディレクトリを削除する。
+   * 削除できない場合 (検索の処理中や、別のアプリがファイルを開いている場合など) は残し、次の機会に削除する。
+   */
+  private removeIndexDirectories(): void {
+    if (!this.writable) {
+      return;
+    }
+    let removed = false;
+    for (const id of [...this.removing]) {
+      // 更新を中断している途中のルートは、中断が完了してから削除する
+      if (id === this.runningTask?.rootId) {
+        continue;
+      }
+      try {
+        fs.rmSync(path.join(this.options.baseDir, id), { recursive: true, force: true });
+        this.removing.delete(id);
+        removed = true;
+      } catch (e) {
+        this.log("warn", `record index: failed to remove the index directory ${id}: ${e}`);
+      }
+    }
+    if (!removed) {
+      return;
+    }
+    try {
+      this.saveRoots();
+    } catch (e) {
+      // 一覧に ID が残っていても、次の機会に存在しないディレクトリを削除するだけで害は無い
+      this.log("warn", `record index: failed to save the registered folders: ${e}`);
+    }
   }
 
   setRootOptions(rootId: string, options: RecordIndexRootOptions): void {
@@ -613,6 +672,7 @@ export class RecordIndexService {
         manifest.lastFullScanTime === undefined || now - manifest.lastFullScanTime >= fullInterval;
       this.enqueue({ rootId: root.config.id, full, auto: true });
     }
+    this.removeIndexDirectories();
   }
 
   /** ShogiHome 自身が棋譜ファイルを書き込んだことの通知 */
@@ -862,6 +922,8 @@ export class RecordIndexService {
       // 検索中に破棄された場合は、ここで世代を解放する
       if (entry.canceled) {
         this.releaseSession(entry);
+        // 登録を解除したルートを検索していた場合
+        this.removeIndexDirectories();
       }
     }
   }

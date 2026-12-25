@@ -68,6 +68,30 @@ function mockReadError(target: string) {
   }) as typeof fs.readFileSync);
 }
 
+/** 開いているファイルがあるとディレクトリを削除できない環境を再現する */
+function mockRemovalOfOpenFiles() {
+  const { openSync, closeSync, rmSync } = fs;
+  const opened = new Map<number, string>();
+  const mocks = [
+    vi.spyOn(fs, "openSync").mockImplementation((file, ...args) => {
+      const fd = openSync(file, ...args);
+      opened.set(fd, String(file));
+      return fd;
+    }),
+    vi.spyOn(fs, "closeSync").mockImplementation((fd) => {
+      closeSync(fd);
+      opened.delete(fd);
+    }),
+    vi.spyOn(fs, "rmSync").mockImplementation((dir, options) => {
+      if ([...opened.values()].some((file) => file.startsWith(String(dir) + path.sep))) {
+        throw Object.assign(new Error("ENOTEMPTY: directory not empty"), { code: "ENOTEMPTY" });
+      }
+      rmSync(dir, options);
+    }),
+  ];
+  return { mockRestore: () => mocks.forEach((mock) => mock.mockRestore()) };
+}
+
 const AFTER_7G7F = "lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w - 1";
 
 describe("record-index/service", () => {
@@ -213,6 +237,90 @@ describe("record-index/service", () => {
     } finally {
       release.mockRestore();
       await service.close();
+    }
+  });
+
+  it("remove a root while its search results are used", async () => {
+    const dirs = newDirs();
+    const roots = ["a", "b"].map((name) => path.join(dirs.root, name));
+    for (const root of roots) {
+      writeFile(root, "a.kif", kif("７六歩(77)"));
+    }
+    const mock = mockRemovalOfOpenFiles();
+    const { service } = newService(dirs.index);
+    service.start();
+    try {
+      for (const root of roots) {
+        expect(service.addRoot(root, defaultRecordIndexRootOptions).ok).toBe(true);
+      }
+      await service.waitForIdle();
+      // 検索結果を表示している場合
+      const summary = await service.search("tab", InitialPositionSFEN.STANDARD);
+      if (!summary || summary instanceof Error) {
+        throw new Error("search failed");
+      }
+      expect(summary.total).toBe(2);
+      service.removeRoot("0");
+      expect(fs.existsSync(path.join(dirs.index, "0"))).toBe(false);
+      expect(service.getPage(summary.searchId, 0, 10)).toEqual([]);
+      expect(await service.search("tab", InitialPositionSFEN.STANDARD)).toMatchObject({ total: 1 });
+      // 検索の処理中の場合は、処理が止まってから削除する
+      const searching = service.search("tab", InitialPositionSFEN.STANDARD);
+      service.removeRoot("1");
+      expect(service.getStatus().roots).toEqual([]);
+      expect(fs.existsSync(path.join(dirs.index, "1"))).toBe(true);
+      expect(await searching).toBeUndefined();
+      expect(fs.existsSync(path.join(dirs.index, "1"))).toBe(false);
+      const saved = JSON.parse(fs.readFileSync(path.join(dirs.index, "roots.json"), "utf-8"));
+      expect(saved).toEqual({ nextId: 2, roots: [] });
+    } finally {
+      await service.close();
+      mock.mockRestore();
+    }
+  });
+
+  it("index directories which cannot be removed are removed later", async () => {
+    const dirs = newDirs();
+    const inner = path.join(dirs.root, "x");
+    writeFile(inner, "a.kif", kif("７六歩(77)"));
+    const rootsFile = path.join(dirs.index, "roots.json");
+    const first = newService(dirs.index).service;
+    first.start();
+    const mock = vi.spyOn(fs, "rmSync").mockImplementation(() => {
+      throw Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" });
+    });
+    try {
+      expect(first.addRoot(inner, defaultRecordIndexRootOptions).ok).toBe(true);
+      await first.waitForIdle();
+      // 内側のルートのインデクスを削除できなくても、外側のルートを登録する
+      expect(first.addRoot(dirs.root, defaultRecordIndexRootOptions, true).ok).toBe(true);
+      await first.waitForIdle();
+      expect(first.getStatus().roots).toEqual([
+        expect.objectContaining({ id: "1", path: dirs.root, gameCount: 1 }),
+      ]);
+    } finally {
+      mock.mockRestore();
+      await first.close();
+    }
+    expect(fs.existsSync(path.join(dirs.index, "0"))).toBe(true);
+    const saved = JSON.parse(fs.readFileSync(rootsFile, "utf-8"));
+    expect(saved.removing).toEqual(["0"]);
+    // 登録中のルートや、ルートの ID ではないものは削除しない
+    fs.writeFileSync(
+      rootsFile,
+      JSON.stringify({ ...saved, removing: ["0", "1", "", ".", "../root", null] }),
+    );
+    const second = newService(dirs.index).service;
+    second.start();
+    try {
+      expect(fs.existsSync(path.join(dirs.index, "0"))).toBe(false);
+      expect(fs.existsSync(path.join(inner, "a.kif"))).toBe(true);
+      expect(second.getStatus().roots).toEqual([
+        expect.objectContaining({ id: "1", gameCount: 1 }),
+      ]);
+      expect(JSON.parse(fs.readFileSync(rootsFile, "utf-8"))).not.toHaveProperty("removing");
+    } finally {
+      await second.close();
     }
   });
 
