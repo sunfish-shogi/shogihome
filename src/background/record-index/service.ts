@@ -556,7 +556,15 @@ export class RecordIndexService {
     try {
       this.openIndex(root);
     } catch (e) {
-      fs.rmSync(path.join(this.options.baseDir, id), { recursive: true, force: true });
+      try {
+        fs.rmSync(path.join(this.options.baseDir, id), { recursive: true, force: true });
+      } catch (removeError) {
+        // 登録できない理由を伝えるため、後始末の失敗はログに残すだけにする
+        this.log(
+          "warn",
+          `record index: failed to remove the index directory ${id}: ${removeError}`,
+        );
+      }
       throw e;
     }
     for (const r of inner) {

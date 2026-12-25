@@ -592,7 +592,8 @@ describe("record-index/service", () => {
         file: string,
         ...args: [string]
       ) => {
-        if (file.startsWith(path.join(dirs.index, "1"))) {
+        // 追加するルートの ID は、失敗するたびに進む
+        if (/^[1-9]/.test(path.relative(dirs.index, file))) {
           throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" });
         }
         return openSync(file, ...args);
@@ -601,6 +602,18 @@ describe("record-index/service", () => {
         expect(() => service.addRoot(dirs.root, defaultRecordIndexRootOptions, true)).toThrow(
           "ENOSPC",
         );
+        expect(fs.existsSync(path.join(dirs.index, "1"))).toBe(false);
+        // 作りかけのディレクトリを削除できない場合も、登録できない理由を伝える
+        const rmSync = vi.spyOn(fs, "rmSync").mockImplementation(() => {
+          throw Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" });
+        });
+        try {
+          expect(() => service.addRoot(dirs.root, defaultRecordIndexRootOptions, true)).toThrow(
+            "ENOSPC",
+          );
+        } finally {
+          rmSync.mockRestore();
+        }
       } finally {
         mock.mockRestore();
       }
