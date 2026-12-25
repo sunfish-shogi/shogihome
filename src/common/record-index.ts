@@ -48,6 +48,11 @@ export type RecordIndexRootStatus = {
 };
 
 export type RecordIndexStatus = {
+  /**
+   * インデクスホストの起動ごとに変わる番号 (ホストが起動していない場合は undefined)。
+   * 検索結果はホストが保持しているため、この番号が変わったら検索し直す必要がある。
+   */
+  instanceId?: number;
   /** 書き込みロックを取れているかどうか (取れていない場合は別のアプリが書き込み側) */
   writable: boolean;
   roots: RecordIndexRootStatus[];

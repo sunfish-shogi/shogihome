@@ -266,12 +266,15 @@ watch(
   () => `${store.record.position.sfen}|${visible.value}|${recordIndexStore.hasRoots}`,
   scheduleSearch,
 );
-// インデクスが更新されたら検索し直す
+// インデクスが更新された場合と、インデクスホストが起動し直して検索結果が失われた場合は検索し直す
 watch(
   () =>
-    recordIndexStore.status.roots
-      .map((root) => `${root.id}:${root.gameCount}:${root.lastScanTime}`)
-      .join(","),
+    [
+      recordIndexStore.status.instanceId,
+      ...recordIndexStore.status.roots.map(
+        (root) => `${root.id}:${root.gameCount}:${root.lastScanTime}`,
+      ),
+    ].join(","),
   scheduleSearch,
 );
 watch(visibleRows, loadPages);
