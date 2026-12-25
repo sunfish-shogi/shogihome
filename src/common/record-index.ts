@@ -18,7 +18,7 @@ export enum RecordIndexRootState {
   WAITING = "waiting",
   /** 更新中 */
   UPDATING = "updating",
-  /** ディレクトリが見つからない */
+  /** ディレクトリが見つからない、またはインデクスを開けない */
   UNAVAILABLE = "unavailable",
 }
 
