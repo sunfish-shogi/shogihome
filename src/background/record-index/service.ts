@@ -330,7 +330,7 @@ export class RecordIndexService {
     // roots.json を読めない場合も検索できるように、前回の登録情報で開き直してから読み直す
     this.closeIndexes();
     for (const root of this.roots) {
-      this.openIndex(root);
+      this.tryOpenIndex(root);
     }
     this.reloadRoots();
     this.startLockTimer();
@@ -389,7 +389,7 @@ export class RecordIndexService {
         cancel: false,
       };
       root.config = config;
-      this.openIndex(root);
+      this.tryOpenIndex(root);
       return root;
     });
   }
@@ -405,6 +405,21 @@ export class RecordIndexService {
       root.rebuilding = reset;
     } else {
       root.index = RootIndex.openReadOnly(dir, this.options.versions);
+    }
+  }
+
+  /**
+   * インデクスを開く。開けない場合 (ディスクの空きが無い場合や権限が無い場合など) は、ログに残して false を返す。
+   * 1 つのルートを開けないだけで他のルートまで使えなくなったり、登録情報を失ったりしないように、
+   * ルートの登録は残したまま、自動更新や再スキャンの機会に開き直す。
+   */
+  private tryOpenIndex(root: RootRuntime): boolean {
+    try {
+      this.openIndex(root);
+      return true;
+    } catch (e) {
+      this.log("error", `record index: failed to open the index of ${root.config.path}: ${e}`);
+      return false;
     }
   }
 
@@ -451,7 +466,8 @@ export class RecordIndexService {
         id: root.config.id,
         path: root.config.path,
         options: root.config.options,
-        state: root.state,
+        // インデクスを開けなかったルートは、更新も検索もできない
+        state: root.index ? root.state : RecordIndexRootState.UNAVAILABLE,
         progress: root.progress,
         gameCount: root.index?.gameCount ?? 0,
         errorCount: root.index?.manifest.errors.length ?? 0,
@@ -528,9 +544,6 @@ export class RecordIndexService {
           conflictPaths: inner.map((r) => r.config.path),
         };
       }
-      for (const root of inner) {
-        this.removeRoot(root.config.id);
-      }
     }
     const id = this.allocateRootId();
     const root: RootRuntime = {
@@ -539,8 +552,17 @@ export class RecordIndexService {
       rebuilding: false,
       cancel: false,
     };
+    // 開けない場合は例外を投げて登録しない。内側のルートも残すため、一覧を変更する前に開く
+    try {
+      this.openIndex(root);
+    } catch (e) {
+      fs.rmSync(path.join(this.options.baseDir, id), { recursive: true, force: true });
+      throw e;
+    }
+    for (const r of inner) {
+      this.removeRoot(r.config.id);
+    }
     this.roots.push(root);
-    this.openIndex(root);
     this.saveRoots();
     this.enqueue({ rootId: id, full: true, auto: false });
     return { ok: true, id };
@@ -580,8 +602,12 @@ export class RecordIndexService {
     this.emitStatus();
   }
 
-  /** 手動の再スキャン (完全スキャン) */
+  /** 手動の再スキャン (完全スキャン)。インデクスを開けない場合は、理由を伝えるために例外を投げる。 */
   rescan(rootId: string): void {
+    const root = this.findRoot(rootId);
+    if (root && this.writable) {
+      this.openIndex(root);
+    }
     this.enqueue({ rootId, full: true, auto: false });
   }
 
@@ -599,6 +625,7 @@ export class RecordIndexService {
       this.emitStatus();
       return;
     }
+    this.reopenIndexes();
     const now = (this.options.now ?? Date.now)();
     const fullInterval = this.options.fullScanIntervalMs ?? DEFAULT_FULL_SCAN_INTERVAL_MS;
     for (const root of this.roots) {
@@ -612,6 +639,19 @@ export class RecordIndexService {
       const full =
         manifest.lastFullScanTime === undefined || now - manifest.lastFullScanTime >= fullInterval;
       this.enqueue({ rootId: root.config.id, full, auto: true });
+    }
+  }
+
+  /** 開けなかったインデクスを開き直す。 */
+  private reopenIndexes(): void {
+    let reopened = false;
+    for (const root of this.roots) {
+      if (!root.index && this.tryOpenIndex(root)) {
+        reopened = true;
+      }
+    }
+    if (reopened) {
+      this.emitStatus();
     }
   }
 
@@ -669,7 +709,8 @@ export class RecordIndexService {
       return;
     }
     const root = this.findRoot(task.rootId);
-    if (!root) {
+    // インデクスを開けていないルートは更新できない (開き直せた後のスキャンで反映する)
+    if (!root || !root.index) {
       return;
     }
     // 同じルートの順番待ちのタスクとまとめる。

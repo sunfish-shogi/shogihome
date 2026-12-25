@@ -519,6 +519,106 @@ describe("record-index/service", () => {
     }
   });
 
+  it("folders stay registered when one of the indexes cannot be opened", async () => {
+    const dirs = newDirs();
+    const roots = ["a", "b", "c"].map((name) => path.join(dirs.root, name));
+    for (const root of roots) {
+      writeFile(root, "a.kif", kif("７六歩(77)"));
+    }
+    const first = newService(dirs.index).service;
+    first.start();
+    first.addRoot(roots[0], defaultRecordIndexRootOptions);
+    first.addRoot(roots[1], defaultRecordIndexRootOptions);
+    await first.waitForIdle();
+    await first.close();
+    // 1 つ目のインデクスのディレクトリを作れない状態にする
+    const broken = path.join(dirs.index, "0");
+    fs.rmSync(broken, { recursive: true });
+    fs.writeFileSync(broken, "");
+
+    const logs: string[] = [];
+    const { service } = newService(dirs.index, {
+      onLog: (level, message) => level === "error" && logs.push(message),
+    });
+    service.start();
+    try {
+      expect(service.writable).toBe(true);
+      expect(logs).toHaveLength(1);
+      expect(service.getStatus().roots).toEqual([
+        expect.objectContaining({ path: roots[0], state: RecordIndexRootState.UNAVAILABLE }),
+        expect.objectContaining({
+          path: roots[1],
+          state: RecordIndexRootState.IDLE,
+          gameCount: 1,
+        }),
+      ]);
+      // 開けたルートは検索できる
+      const summary = await service.search("tab", InitialPositionSFEN.STANDARD);
+      expect(summary).toMatchObject({ total: 1 });
+      // フォルダを追加しても登録は失われない
+      expect(service.addRoot(roots[2], defaultRecordIndexRootOptions).ok).toBe(true);
+      await service.waitForIdle();
+      const saved = JSON.parse(fs.readFileSync(path.join(dirs.index, "roots.json"), "utf-8"));
+      expect(saved.roots.map((r: { path: string }) => r.path)).toEqual(roots);
+      // 手動の再スキャンでは理由を伝える
+      expect(() => service.rescan("0")).toThrow();
+      service.notifySaved(path.join(roots[0], "a.kif"));
+      await service.waitForIdle();
+      // 開けるようになったら、自動更新の機会に作り直す
+      fs.unlinkSync(broken);
+      service.scheduleAutoUpdates();
+      await service.waitForIdle();
+      expect(service.getStatus().roots).toEqual(
+        roots.map((root) =>
+          expect.objectContaining({ path: root, state: RecordIndexRootState.IDLE, gameCount: 1 }),
+        ),
+      );
+    } finally {
+      await service.close();
+    }
+  });
+
+  it("folders are not changed when the index of a new folder cannot be opened", async () => {
+    const dirs = newDirs();
+    const inner = path.join(dirs.root, "x");
+    writeFile(inner, "a.kif", kif("７六歩(77)"));
+    const { service } = newService(dirs.index);
+    service.start();
+    try {
+      expect(service.addRoot(inner, defaultRecordIndexRootOptions).ok).toBe(true);
+      await service.waitForIdle();
+      const openSync = fs.openSync;
+      const mock = vi.spyOn(fs, "openSync").mockImplementation(((
+        file: string,
+        ...args: [string]
+      ) => {
+        if (file.startsWith(path.join(dirs.index, "1"))) {
+          throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" });
+        }
+        return openSync(file, ...args);
+      }) as typeof fs.openSync);
+      try {
+        expect(() => service.addRoot(dirs.root, defaultRecordIndexRootOptions, true)).toThrow(
+          "ENOSPC",
+        );
+      } finally {
+        mock.mockRestore();
+      }
+      expect(service.getStatus().roots).toEqual([
+        expect.objectContaining({ path: inner, gameCount: 1 }),
+      ]);
+      expect(fs.existsSync(path.join(dirs.index, "1"))).toBe(false);
+      // 空きができれば登録できる
+      expect(service.addRoot(dirs.root, defaultRecordIndexRootOptions, true).ok).toBe(true);
+      await service.waitForIdle();
+      expect(service.getStatus().roots).toEqual([
+        expect.objectContaining({ path: dirs.root, gameCount: 1 }),
+      ]);
+    } finally {
+      await service.close();
+    }
+  });
+
   it("read-only instance reloads status without searching", async () => {
     const dirs = newDirs();
     writeFile(dirs.root, "a.kif", kif("７六歩(77)"));
