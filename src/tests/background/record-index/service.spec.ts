@@ -334,6 +334,48 @@ describe("record-index/service", () => {
     }
   });
 
+  it("interrupted creation and rebuild are resumed even when automatic updates are disabled", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif("７六歩(77)"));
+    const versions = { zobristVersion: wasm.zobristVersion, parserVersion: wasm.parserVersion };
+    const strict = { versions: { ...versions, textDecodingRule: "strict" } };
+    const gameCountAfterResume = async (extra?: Partial<ServiceOptions>) => {
+      const { service } = newService(dirs.index, extra);
+      service.start();
+      try {
+        expect(service.getStatus().roots[0].gameCount).toBe(0);
+        service.scheduleAutoUpdates();
+        await service.waitForIdle();
+        return service.getStatus().roots[0].gameCount;
+      } finally {
+        await service.close();
+      }
+    };
+    // 初回の作成が終わる前に終了する
+    const first = newService(dirs.index).service;
+    first.start();
+    expect(first.addRoot(dirs.root, { autoUpdate: false }).ok).toBe(true);
+    await first.close();
+    expect(await gameCountAfterResume()).toBe(1);
+    // 文字コードの設定が変わってインデクスを破棄した後、作り直しを始める前に終了する
+    const second = newService(dirs.index, strict).service;
+    second.start();
+    expect(second.getStatus().roots[0]).toMatchObject({ gameCount: 0, rebuilding: true });
+    await second.close();
+    expect(await gameCountAfterResume(strict)).toBe(1);
+    // 完了した後は、自動更新が無効であれば更新しない
+    writeFile(dirs.root, "b.kif", kif("２六歩(27)"));
+    const last = newService(dirs.index, strict).service;
+    last.start();
+    try {
+      last.scheduleAutoUpdates();
+      await last.waitForIdle();
+      expect(last.getStatus().roots[0].gameCount).toBe(1);
+    } finally {
+      await last.close();
+    }
+  });
+
   it("read-only instance", async () => {
     const dirs = newDirs();
     writeFile(dirs.root, "a.kif", kif("７六歩(77)"));
@@ -357,6 +399,44 @@ describe("record-index/service", () => {
       await first.waitForIdle();
       expect(await second.search("tab", InitialPositionSFEN.STANDARD)).toMatchObject({ total: 2 });
     } finally {
+      await second.close();
+      await first.close();
+    }
+  });
+
+  it("read-only instance follows the index rebuilt by another instance", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.kif", kif("７六歩(77)"));
+    const first = newService(dirs.index).service;
+    const reader = newService(dirs.index).service;
+    const second = newService(dirs.index).service;
+    try {
+      first.start();
+      const added = first.addRoot(dirs.root, defaultRecordIndexRootOptions);
+      await first.waitForIdle();
+      // 作り直した後よりも世代を進めておく
+      for (let i = 0; i < 5; i++) {
+        first.rescan(added.ok ? added.id : "");
+        await first.waitForIdle();
+      }
+      reader.start();
+      expect(reader.writable).toBe(false);
+      expect(await reader.search("tab", InitialPositionSFEN.STANDARD)).toMatchObject({ total: 1 });
+      await first.close();
+      // 別のアプリがセグメントの破損を見つけて作り直す
+      const dir = path.join(dirs.index, "0");
+      for (const name of fs.readdirSync(dir).filter((n) => n.endsWith(".idx"))) {
+        fs.unlinkSync(path.join(dir, name));
+        fs.writeFileSync(path.join(dir, name), "broken");
+      }
+      writeFile(dirs.root, "b.kif", kif("２六歩(27)"));
+      second.start();
+      expect(second.getStatus()).toMatchObject({ writable: true, roots: [{ rebuilding: true }] });
+      second.scheduleAutoUpdates();
+      await second.waitForIdle();
+      expect(await reader.search("tab", InitialPositionSFEN.STANDARD)).toMatchObject({ total: 2 });
+    } finally {
+      await reader.close();
       await second.close();
       await first.close();
     }
