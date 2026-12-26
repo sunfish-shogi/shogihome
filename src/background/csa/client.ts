@@ -183,30 +183,41 @@ export class Client {
   }
 
   logout(): void {
-    switch (this.settings.protocolVersion) {
-      case CSAProtocolVersion.V121_FLOODGATE:
+    switch (this.state) {
+      case State.IDLE:
+      case State.WAITING_LOGOUT:
+      case State.WAITING_CLOSE:
+      case State.CLOSED:
+        // 接続していないか、既に終了処理を始めている。
+        return;
+      case State.WAITING_GAME_SUMMARY:
+      case State.GAME_SUMMARY:
+      case State.GAME_TIME:
+      case State.GAME_TIME_B:
+      case State.GAME_TIME_W:
+      case State.GAME_POSITION:
+      case State.READY:
         // Floodgate では LOGOUT コマンドを使用しない。
-        if (this.socket) {
-          this.logger.info("sid=%d: disconnect", this.sessionID);
-          this.socket.end();
-          this._state = State.WAITING_CLOSE;
-        }
-        break;
-      default:
-        if (
-          this.state === State.WAITING_GAME_SUMMARY ||
-          this.state === State.GAME_SUMMARY ||
-          this.state === State.GAME_TIME ||
-          this.state === State.GAME_TIME_B ||
-          this.state === State.GAME_TIME_W ||
-          this.state === State.GAME_POSITION ||
-          this.state === State.READY
-        ) {
+        if (this.settings.protocolVersion !== CSAProtocolVersion.V121_FLOODGATE) {
           this.send("LOGOUT");
           this._state = State.WAITING_LOGOUT;
+          return;
         }
         break;
     }
+    // ログインの完了前や対局条件に合意した後など、LOGOUT コマンドを使用できない場合は切断する。
+    this.disconnect();
+  }
+
+  private disconnect(): void {
+    this.logger.info("sid=%d: disconnect", this.sessionID);
+    this.clearBlankLinePing();
+    if (this.state === State.CONNECTING) {
+      this.socket?.destroy();
+    } else {
+      this.socket?.end();
+    }
+    this._state = State.WAITING_CLOSE;
   }
 
   agree(gameID: string): void {
@@ -354,7 +365,10 @@ export class Client {
   }
 
   private onRead(command: string): void {
-    this.setBlankLinePing();
+    // 切断を始めた後は送信できない。
+    if (this.state !== State.WAITING_CLOSE) {
+      this.setBlankLinePing();
+    }
     this._lastReceived = newCommand(CommandType.RECEIVE, command);
     this.updateCommendHistory(this._lastReceived);
     this.commandCallback?.(this._lastReceived);
@@ -363,6 +377,16 @@ export class Client {
       // 空行 Ping への応答
       this.updateRTT(this.pingSentMs);
       this.pingSentMs = undefined;
+      return;
+    }
+    // ログアウトや切断を始めた後は、行き違いで届いた対局条件や対局開始の通知を処理しない。
+    if (this.state === State.WAITING_CLOSE) {
+      return;
+    }
+    if (this.state === State.WAITING_LOGOUT) {
+      if (command === "LOGOUT:completed") {
+        this.onLogout();
+      }
       return;
     }
     if (this.state === State.GAME_SUMMARY) {
