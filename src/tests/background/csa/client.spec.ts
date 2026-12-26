@@ -1,9 +1,10 @@
-import { Client } from "@/background/csa/client.js";
+import { Client, State } from "@/background/csa/client.js";
 import { Socket } from "@/background/csa/socket.js";
 import { CSAGameResult, CSASpecialMove } from "@/common/game/csa.js";
 import { Color } from "tsshogi";
 import * as log4js from "log4js";
 import { csaServerSettings } from "@/tests/mock/csa.js";
+import { CSAProtocolVersion, CSAServerSettings } from "@/common/settings/csa.js";
 import { MockedClass } from "vitest";
 
 vi.mock("@/background/csa/socket.js");
@@ -586,6 +587,128 @@ describe("background/csa/client", () => {
     socketHandlers.onClose(false);
     expect(clientHandlers.mockOnClose).toBeCalledTimes(1);
     expect(clientHandlers.mockOnReject).toBeCalledTimes(0);
+  });
+
+  describe("logout/disconnect", () => {
+    const gameID = "20150505-CSA25-3-5-7";
+    const v121Settings = {
+      ...csaServerSettings,
+      protocolVersion: CSAProtocolVersion.V121,
+      blankLinePing: { initialDelay: 40, interval: 30 },
+    };
+    const floodgateSettings = {
+      ...v121Settings,
+      protocolVersion: CSAProtocolVersion.V121_FLOODGATE,
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    function start(settings: CSAServerSettings) {
+      const client = new Client(123, settings, log4js.getLogger());
+      const handlers = bindHandlers(client);
+      client.login();
+      return { client, handlers, socketHandlers: mockSocket.mock.calls[0][2] };
+    }
+
+    // 切断した後は、何を受信しても対局を始めず、何も送信しない。
+    function assertDisconnected(
+      { client, handlers, socketHandlers }: ReturnType<typeof start>,
+      sent: number,
+    ) {
+      expect(client.state).toBe(State.WAITING_CLOSE);
+      const received = ["", "LOGIN:TestPlayer OK", ...mockGameSummary, `START:${gameID}`];
+      for (const line of [...received, "+7776FU,T11", "#WIN", `REJECT:${gameID} by Player2`]) {
+        socketHandlers.onRead(line);
+      }
+      vi.advanceTimersByTime(100e3);
+      client.logout();
+      expect(client.state).toBe(State.WAITING_CLOSE);
+      expect(mockSocket.prototype.write).toBeCalledTimes(sent);
+      expect(handlers.mockOnGameSummary).not.toBeCalled();
+      expect(handlers.mockOnStart).not.toBeCalled();
+      expect(handlers.mockOnReject).not.toBeCalled();
+      expect(handlers.mockOnClose).not.toBeCalled();
+      socketHandlers.onClose(false);
+      expect(client.state).toBe(State.CLOSED);
+      expect(handlers.mockOnClose).toBeCalledTimes(1);
+      expect(handlers.mockOnError).not.toBeCalled();
+    }
+
+    it.each([
+      ["v1.2.1", v121Settings],
+      ["floodgate", floodgateSettings],
+    ])("connecting/%s", (_, settings) => {
+      const context = start(settings);
+      context.client.logout();
+      expect(mockSocket.prototype.destroy).toBeCalledTimes(1);
+      expect(mockSocket.prototype.end).not.toBeCalled();
+      assertDisconnected(context, 0);
+    });
+
+    it.each([
+      ["v1.2.1", v121Settings],
+      ["floodgate", floodgateSettings],
+    ])("connected/%s", (_, settings) => {
+      const context = start(settings);
+      context.socketHandlers.onConnect();
+      context.client.logout();
+      expect(mockSocket.prototype.end).toBeCalledTimes(1);
+      assertDisconnected(context, 1);
+    });
+
+    it("floodgate/waitingGameSummary", () => {
+      const context = start(floodgateSettings);
+      context.socketHandlers.onConnect();
+      context.socketHandlers.onRead("LOGIN:TestPlayer OK");
+      context.client.logout();
+      expect(mockSocket.prototype.end).toBeCalledTimes(1);
+      assertDisconnected(context, 1);
+    });
+
+    it.each(["waitingStart", "waitingReject", "playing"])("v1.2.1/%s", (state) => {
+      const context = start(v121Settings);
+      const { client, handlers, socketHandlers } = context;
+      socketHandlers.onConnect();
+      socketHandlers.onRead("LOGIN:TestPlayer OK");
+      mockGameSummary.forEach((line) => socketHandlers.onRead(line));
+      if (state === "waitingReject") {
+        client.reject(gameID);
+      } else {
+        client.agree(gameID);
+      }
+      if (state === "playing") {
+        socketHandlers.onRead(`START:${gameID}`);
+      }
+      expect(client.state).toBe(state);
+      handlers.mockOnGameSummary.mockClear();
+      handlers.mockOnStart.mockClear();
+      client.logout();
+      expect(mockSocket.prototype.end).toBeCalledTimes(1);
+      assertDisconnected(context, 2);
+    });
+
+    it("v1.2.1/gameSummaryAfterLogout", () => {
+      const { client, handlers, socketHandlers } = start(v121Settings);
+      socketHandlers.onConnect();
+      socketHandlers.onRead("LOGIN:TestPlayer OK");
+      client.logout();
+      expect(client.state).toBe(State.WAITING_LOGOUT);
+      // LOGOUT と行き違いで対局条件が届いても対局を始めない。
+      mockGameSummary.forEach((line) => socketHandlers.onRead(line));
+      expect(client.state).toBe(State.WAITING_LOGOUT);
+      expect(handlers.mockOnGameSummary).not.toBeCalled();
+      socketHandlers.onRead("LOGOUT:completed");
+      expect(client.state).toBe(State.WAITING_CLOSE);
+      socketHandlers.onClose(false);
+      expect(handlers.mockOnClose).toBeCalledTimes(1);
+      expect(handlers.mockOnError).not.toBeCalled();
+    });
   });
 
   it("loginIncorrect", async () => {
