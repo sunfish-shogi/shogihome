@@ -65,8 +65,8 @@ describe("background/usi/process", () => {
     const { engine, onReceive, onClose } = launch(`
       require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
         if (line === "quit") process.exit(0);
-        const line = "x".repeat(1023) + "\\n";
-        for (let i = 0; i < 1024; i++) require("node:fs").writeSync(2, line);
+        const text = "x".repeat(1023) + "\\n";
+        for (let i = 0; i < 1024; i++) require("node:fs").writeSync(2, text);
         console.log("bestmove resign");
       });
     `);
