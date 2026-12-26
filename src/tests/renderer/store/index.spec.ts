@@ -1050,6 +1050,26 @@ describe("store/index", () => {
     expect(store.isRecordFileUnsaved).toBeFalsy();
   });
 
+  it("saveRecord/failure", async () => {
+    mockAPI.showSaveRecordDialog.mockResolvedValue("/test/sample.csa");
+    mockAPI.saveRecord.mockRejectedValueOnce(new Error("EACCES"));
+    mockAPI.saveRecordFileBackup.mockResolvedValue();
+    const store = createStore();
+    store.pasteRecord(sampleKIF);
+    expect(store.isRecordFileUnsaved).toBeTruthy();
+    store.saveRecord();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(useBusyState().isBusy).toBeFalsy();
+    expect(useErrorStore().errors).toHaveLength(1);
+    expect(useErrorStore().errors[0].message).toContain("EACCES");
+    // 保存できなかった棋譜は未保存のまま残り、終了時にバックアップされる。
+    expect(store.isRecordFileUnsaved).toBeTruthy();
+    expect(store.recordFilePath).toBeUndefined();
+    expect(mockAPI.addRecordFileHistory).not.toBeCalled();
+    await store.onMainWindowClose();
+    expect(mockAPI.saveRecordFileBackup).toBeCalledTimes(1);
+  });
+
   it("saveRecord/invalidState", () => {
     const store = createStore();
     store.showGameDialog();
