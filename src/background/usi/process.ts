@@ -9,6 +9,11 @@ const isWin = process.platform === "win32";
 export interface EngineProcessHandle {
   readonly pid: number | undefined;
   on(event: "receive", listener: (line: string) => void): this;
+  /**
+   * 標準エラー出力を行単位で受け取る。プロセス型のエンジンでは、読まずにいるとパイプのバッファーが
+   * 埋まった時点でエンジンの書き込みが止まり応答しなくなるため、必ず受け取る必要がある。
+   */
+  on(event: "stderr", listener: (line: string) => void): this;
   on(event: "error", listener: (err: Error) => void): this;
   on(event: "close", listener: (code: number | null, signal: NodeJS.Signals | null) => void): this;
   send(line: string): void;
@@ -40,10 +45,6 @@ export class ChildProcess implements EngineProcessHandle {
   }
 
   on(event: "receive", listener: (line: string) => void): this;
-  /**
-   * 標準エラー出力を行単位で受け取る。読まずにいるとパイプのバッファーが埋まった時点で
-   * エンジンの書き込みが止まり応答しなくなるため、必ず受け取る必要がある。
-   */
   on(event: "stderr", listener: (line: string) => void): this;
   on(event: "error", listener: (err: Error) => void): this;
   on(event: "close", listener: (code: number | null, signal: NodeJS.Signals | null) => void): this;

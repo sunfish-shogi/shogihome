@@ -23,6 +23,8 @@ import {
 export type WasmEngineRunnerHandlers = {
   // エンジンの標準出力 (USI の 1 行)。
   onReceive(line: string): void;
+  // エンジンの標準エラー出力の 1 行。
+  onStderr(line: string): void;
   // USI のやり取りに含まれない診断情報。
   onLog(message: string): void;
 };
@@ -79,7 +81,7 @@ export async function launchWasmEngine(
   const factory = await importFactory(manifest, modulePath);
   const instance = validateEngineInstance(
     await factory({
-      printErr: (line: string) => handlers.onLog(`stderr: ${line}`),
+      printErr: (line: string) => handlers.onStderr(line),
       // Emscripten が渡すのはファイル名だけで、.wasm や .data はグルーコードの隣にある。
       // Node の Worker は file:// の文字列を受け付けないため、URL ではなくパスを返す。
       locateFile: (file: string) => path.join(path.dirname(modulePath), file),

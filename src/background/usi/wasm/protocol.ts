@@ -5,5 +5,6 @@ export type WasmEngineHostRequest =
 
 export type WasmEngineHostResponse =
   | { type: "receive"; line: string }
+  | { type: "stderr"; line: string }
   | { type: "log"; message: string }
   | { type: "error"; message: string };

@@ -60,6 +60,7 @@ async function launch(manifestPath: string): Promise<void> {
   try {
     engine = await launchWasmEngine(manifestPath, {
       onReceive: (line) => post({ type: "receive", line }),
+      onStderr: (line) => post({ type: "stderr", line }),
       onLog: (message) => post({ type: "log", message }),
     });
   } catch (e) {
