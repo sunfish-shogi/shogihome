@@ -37,13 +37,15 @@ describe("background/usi/process", () => {
       { mode: 0o755 },
     );
     const onReceive = vi.fn();
+    const onStderr = vi.fn();
     const onError = vi.fn();
     const onClose = vi.fn();
     engine = new ChildProcess(enginePath)
       .on("receive", onReceive)
+      .on("stderr", onStderr)
       .on("error", onError)
       .on("close", onClose);
-    return { engine, onReceive, onError, onClose };
+    return { engine, onReceive, onStderr, onError, onClose };
   }
 
   it("send/receive", async () => {
@@ -62,11 +64,12 @@ describe("background/usi/process", () => {
 
   // 標準エラー出力を読まないと、パイプのバッファーが埋まった時点でエンジンが停止する。
   it("large stderr", async () => {
-    const { engine, onReceive, onClose } = launch(`
+    const { engine, onReceive, onStderr, onClose } = launch(`
       require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
         if (line === "quit") process.exit(0);
         const text = "x".repeat(1023) + "\\n";
         for (let i = 0; i < 1024; i++) require("node:fs").writeSync(2, text);
+        require("node:fs").writeSync(2, "last line without newline");
         console.log("bestmove resign");
       });
     `);
@@ -75,6 +78,11 @@ describe("background/usi/process", () => {
     // Windows の kill() では cmd.exe しか終了しないため、エンジン自身に終了させる。
     engine.send("quit");
     await vi.waitFor(() => expect(onClose).toBeCalledWith(0, null), { timeout: 4000 });
+    // 行単位で通知され、終了の直前に出力したものも失われない。
+    expect(onStderr).toBeCalledTimes(1025);
+    expect(onStderr).nthCalledWith(1, "x".repeat(1023));
+    expect(onStderr).lastCalledWith("last line without newline");
+    expect(onReceive).toBeCalledTimes(1);
   });
 
   // 捕捉されない例外が発生した場合は Vitest がエラーとして報告する。

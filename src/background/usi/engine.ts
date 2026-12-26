@@ -382,6 +382,12 @@ export class EngineProcess implements USIEngineProcess {
     this.process.on("error", this.onError.bind(this));
     this.process.on("close", this.onClose.bind(this));
     this.process.on("receive", this.onReceive.bind(this));
+    // WebAssembly エンジンの標準エラー出力は WasmEngineProcess がログに残す。
+    if (this.process instanceof ChildProcess) {
+      this.process.on("stderr", (line) => {
+        this.logger.info("sid=%d: stderr: %s", this.sessionID, line);
+      });
+    }
     this.send("usi");
   }
 
