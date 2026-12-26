@@ -9,6 +9,11 @@ const isWin = process.platform === "win32";
 export interface EngineProcessHandle {
   readonly pid: number | undefined;
   on(event: "receive", listener: (line: string) => void): this;
+  /**
+   * 標準エラー出力を行単位で受け取る。プロセス型のエンジンでは、読まずにいるとパイプのバッファーが
+   * 埋まった時点でエンジンの書き込みが止まり応答しなくなるため、必ず受け取る必要がある。
+   */
+  on(event: "stderr", listener: (line: string) => void): this;
   on(event: "error", listener: (err: Error) => void): this;
   on(event: "close", listener: (code: number | null, signal: NodeJS.Signals | null) => void): this;
   send(line: string): void;
@@ -29,6 +34,10 @@ export class ChildProcess implements EngineProcessHandle {
       this.handle = spawn(cmd, options);
     }
     this.handle.on("close", this.onClose.bind(this));
+    // 終了したエンジンへ書き込むと EPIPE などのエラーが発生する。error イベントを処理しないと
+    // background プロセスの未捕捉の例外になる。終了は close イベントで通知されるため、
+    // ここでは何もしない。
+    this.handle.stdin.on("error", () => {});
   }
 
   get pid(): number | undefined {
@@ -36,6 +45,7 @@ export class ChildProcess implements EngineProcessHandle {
   }
 
   on(event: "receive", listener: (line: string) => void): this;
+  on(event: "stderr", listener: (line: string) => void): this;
   on(event: "error", listener: (err: Error) => void): this;
   on(event: "close", listener: (code: number | null, signal: NodeJS.Signals | null) => void): this;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -46,6 +56,10 @@ export class ChildProcess implements EngineProcessHandle {
           this.readline = readline(this.handle.stdout);
         }
         this.readline.on("line", listener);
+        break;
+      case "stderr":
+        // 終了の直前に出力されたものも残すため、kill では閉じずにストリームの終端まで読む。
+        readline(this.handle.stderr).on("line", listener);
         break;
       case "close":
         this.handle.on("close", (code, signal) => {

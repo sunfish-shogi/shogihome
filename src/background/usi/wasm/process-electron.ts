@@ -5,6 +5,7 @@
 // ELECTRON_RUN_AS_NODE を使わない。そのため Fuses の runAsNode を無効にしたまま使え、
 // OS に依存する実行ファイルを同梱する必要も無い。
 import path from "node:path";
+import { createInterface as readline } from "node:readline";
 import { utilityProcess, UtilityProcess } from "electron";
 import { isEngineManifestPath } from "@/common/wasm-engine/package.js";
 import { getWasmEngineHostPath } from "@/background/proc/env.js";
@@ -29,6 +30,7 @@ export class WasmEngineProcess implements EngineProcessHandle {
   private handle: UtilityProcess;
   private closed = false;
   private receiveListeners: ReceiveListener[] = [];
+  private stderrListeners: ReceiveListener[] = [];
   private errorListeners: ErrorListener[] = [];
   private closeListeners: CloseListener[] = [];
 
@@ -38,19 +40,23 @@ export class WasmEngineProcess implements EngineProcessHandle {
       serviceName: `ShogiHome WebAssembly Engine (${path.basename(path.dirname(manifestPath))})`,
       stdio: "pipe",
     });
-    // グルーコードが console へ書いたものはログに残す。USI の出力は parentPort で届く。
+    // グルーコードが console へ書いたもの。USI の出力とエンジンの標準エラー出力は parentPort で届く。
+    // 標準エラー出力へ書かれたものは、エンジンの標準エラー出力と同じように扱う。
     this.handle.stdout?.on("data", (data) => {
       getUSILogger().info("wasm-engine stdout: %s", String(data).trimEnd());
     });
-    this.handle.stderr?.on("data", (data) => {
-      getUSILogger().info("wasm-engine stderr: %s", String(data).trimEnd());
-    });
+    if (this.handle.stderr) {
+      readline(this.handle.stderr).on("line", (line) => this.emitStderr(line));
+    }
     this.handle.on("message", (message: WasmEngineHostResponse) => {
       switch (message.type) {
         case "receive":
           for (const listener of this.receiveListeners) {
             listener(message.line);
           }
+          break;
+        case "stderr":
+          this.emitStderr(message.line);
           break;
         case "log":
           getUSILogger().info("wasm-engine: %s", message.message);
@@ -78,6 +84,7 @@ export class WasmEngineProcess implements EngineProcessHandle {
   }
 
   on(event: "receive", listener: ReceiveListener): this;
+  on(event: "stderr", listener: ReceiveListener): this;
   on(event: "error", listener: ErrorListener): this;
   on(event: "close", listener: CloseListener): this;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -85,6 +92,9 @@ export class WasmEngineProcess implements EngineProcessHandle {
     switch (event) {
       case "receive":
         this.receiveListeners.push(listener);
+        break;
+      case "stderr":
+        this.stderrListeners.push(listener);
         break;
       case "error":
         this.errorListeners.push(listener);
@@ -115,6 +125,12 @@ export class WasmEngineProcess implements EngineProcessHandle {
       return;
     }
     this.handle.postMessage(message);
+  }
+
+  private emitStderr(line: string): void {
+    for (const listener of this.stderrListeners) {
+      listener(line);
+    }
   }
 
   private emitError(error: Error): void {
