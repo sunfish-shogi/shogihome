@@ -188,6 +188,12 @@ img {
   margin: min(1vw, 1vh);
 }
 
+.store-badge img {
+  width: auto;
+  height: 70;
+  margin: min(1vw, 0.5vh);
+}
+
 img.wide {
   width: min(max(min(80vw, 80vh), min(80vw, 80vh)), 800px);
 }
