@@ -62,8 +62,9 @@ describe("background/usi/process", () => {
 
   // 標準エラー出力を読まないと、パイプのバッファーが埋まった時点でエンジンが停止する。
   it("large stderr", async () => {
-    const { engine, onReceive } = launch(`
-      require("node:readline").createInterface({ input: process.stdin }).on("line", () => {
+    const { engine, onReceive, onClose } = launch(`
+      require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+        if (line === "quit") process.exit(0);
         const line = "x".repeat(1023) + "\\n";
         for (let i = 0; i < 1024; i++) require("node:fs").writeSync(2, line);
         console.log("bestmove resign");
@@ -71,6 +72,9 @@ describe("background/usi/process", () => {
     `);
     engine.send("go");
     await vi.waitFor(() => expect(onReceive).toBeCalledWith("bestmove resign"), { timeout: 4000 });
+    // Windows の kill() では cmd.exe しか終了しないため、エンジン自身に終了させる。
+    engine.send("quit");
+    await vi.waitFor(() => expect(onClose).toBeCalledWith(0, null), { timeout: 4000 });
   });
 
   // 捕捉されない例外が発生した場合は Vitest がエラーとして報告する。
