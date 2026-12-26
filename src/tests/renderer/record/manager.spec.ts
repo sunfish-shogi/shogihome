@@ -766,6 +766,31 @@ describe("record/manager", () => {
       expect(saveBackup.mock.calls[0][0]).toContain("３四歩");
     });
 
+    // 自動保存が終わる前に、同じ棋譜を別のファイルへ保存する場合がある。
+    it("olderSaveFinishedLater", async () => {
+      const { recordManager, addHistory, write, resolve } = setup();
+      const autoSaving = recordManager.saveRecordFile("/auto/save.kifu", {}, write);
+      await recordManager.saveRecordFile(path, {}, async () => {});
+      expect(recordManager.recordFilePath).toBe(path);
+      resolve();
+      await autoSaving;
+      expect(recordManager.recordFilePath).toBe(path);
+      expect(recordManager.unsaved).toBeFalsy();
+      expect(addHistory.mock.calls).toStrictEqual([[path], ["/auto/save.kifu"]]);
+    });
+
+    it("newerSaveFailed", async () => {
+      const { recordManager, write, resolve } = setup();
+      const autoSaving = recordManager.saveRecordFile("/auto/save.kifu", {}, write);
+      await expect(
+        recordManager.saveRecordFile(path, {}, () => Promise.reject(new Error("EACCES"))),
+      ).rejects.toThrow();
+      resolve();
+      await autoSaving;
+      expect(recordManager.recordFilePath).toBe("/auto/save.kifu");
+      expect(recordManager.unsaved).toBeFalsy();
+    });
+
     // 連続対局では、自動保存の書き込み中に次の対局の棋譜へ切り替わる。
     describe("replacedWhileWriting", () => {
       it.each([
@@ -804,6 +829,22 @@ describe("record/manager", () => {
         await vi.waitFor(() => expect(saveBackup).toBeCalledTimes(1));
         expect(saveBackup.mock.calls[0][0]).toContain("７六歩");
         expect(saveBackup.mock.calls[0][0]).not.toContain("２六歩");
+      });
+
+      // ウィンドウを閉じる時は、切り替える前の棋譜のバックアップも待つ。
+      it("closeBeforeFailure", async () => {
+        const { recordManager, saveBackup, write, reject } = setup();
+        const saving = recordManager.saveRecordFile(path, {}, write);
+        recordManager.reset();
+        const onClosed = vi.fn();
+        const closing = recordManager.saveBackup().then(onClosed);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        expect(onClosed).not.toBeCalled();
+        reject();
+        await expect(saving).rejects.toThrow("EACCES");
+        await closing;
+        expect(saveBackup).toBeCalledTimes(1);
+        expect(saveBackup.mock.calls[0][0]).toContain("７六歩");
       });
     });
   });

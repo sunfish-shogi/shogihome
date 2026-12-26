@@ -140,6 +140,11 @@ export class RecordManager {
   private documentID = 0;
   // 書き込み中の棋譜の revision と、書き込みの完了を待つ Promise
   private saving?: { revision: number; promise: Promise<void> };
+  // 保存を開始した順の番号と、recordFilePath に反映した保存の番号
+  private lastSaveID = 0;
+  private appliedSaveID = 0;
+  // 別の棋譜に切り替えた時に開始したバックアップの完了を待つ Promise
+  private backgroundBackup: Promise<void> = Promise.resolve();
   private _sourceURL?: string;
   private _positionCounts = new Map<string, number>();
   private _hasMillisecondTime = false;
@@ -208,7 +213,14 @@ export class RecordManager {
     }
   }
 
+  /**
+   * 未保存の棋譜をバックアップします。既に切り替えた棋譜のバックアップが残っている場合は、その完了も待ちます。
+   */
   async saveBackup(): Promise<void> {
+    await Promise.all([this.backupCurrentRecord(), this.backgroundBackup]);
+  }
+
+  private async backupCurrentRecord(): Promise<void> {
     if (!this.unsaved) {
       return;
     }
@@ -229,9 +241,11 @@ export class RecordManager {
   }
 
   private saveBackupOnBackground(): void {
-    this.saveBackup().catch((e) => {
+    const previous = this.backgroundBackup;
+    const current = this.backupCurrentRecord().catch((e) => {
       api.log(LogLevel.ERROR, `RecordManager#saveBackupOnBackground: failed to save backup: ${e}`);
     });
+    this.backgroundBackup = previous.then(() => current);
   }
 
   private clearRecord(position?: ImmutablePosition): void {
@@ -428,6 +442,7 @@ export class RecordManager {
     }
     const revision = this.revision;
     const documentID = this.documentID;
+    const saveID = ++this.lastSaveID;
     const isNewPath = path !== this._recordFilePath;
     const promise = write(result.data);
     this.saving = { revision, promise };
@@ -439,7 +454,11 @@ export class RecordManager {
       }
     }
     if (documentID === this.documentID) {
-      this._recordFilePath = path;
+      // 後から始めた保存が先に完了していた場合は、そのパスを維持する。
+      if (saveID > this.appliedSaveID) {
+        this._recordFilePath = path;
+        this.appliedSaveID = saveID;
+      }
       if (revision === this.revision) {
         this._unsaved = false;
       }
