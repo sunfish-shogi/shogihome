@@ -42,7 +42,7 @@ export class Socket {
       });
     this.readline = readline(this.socket);
     this.readline.on("line", handlers.onRead);
-    // readline はソケットのエラーを自身の error イベントとしても発生させる。購読しないと
+    // readline はソケットのエラーを自身の error イベントとしても発生させる。処理しないと
     // 未捕捉の例外になる。エラーは上の handlers.onError で通知済みのため何もしない。
     this.readline.on("error", () => {});
   }
