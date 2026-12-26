@@ -29,6 +29,13 @@ export class ChildProcess implements EngineProcessHandle {
       this.handle = spawn(cmd, options);
     }
     this.handle.on("close", this.onClose.bind(this));
+    // 標準エラー出力は使用しないが、読まずにいるとパイプのバッファーが埋まった時点で
+    // エンジンの書き込みが止まり、応答しなくなるため読み捨てる。
+    this.handle.stderr.resume();
+    // 終了したエンジンへ書き込むと EPIPE などのエラーが発生する。購読しないと例外になり
+    // background プロセスの未捕捉のエラーになる。終了は close イベントで通知されるため、
+    // ここでは何もしない。
+    this.handle.stdin.on("error", () => {});
   }
 
   get pid(): number | undefined {
