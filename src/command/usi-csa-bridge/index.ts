@@ -205,17 +205,16 @@ async function main() {
     const filePath = path.join(dir, fileName);
     fs.promises
       .mkdir(dir, { recursive: true })
-      .then(() => {
-        const result = recordManager.exportRecordAsBuffer(filePath, {
-          returnCode,
-          csa: { v3: useCSAV3() },
-        });
-        if (result instanceof Error) {
-          getAppLogger().error(result);
-          return;
-        }
-        return fs.promises.writeFile(filePath, result.data);
-      })
+      .then(() =>
+        recordManager.saveRecordFile(
+          filePath,
+          {
+            returnCode,
+            csa: { v3: useCSAV3() },
+          },
+          (data) => fs.promises.writeFile(filePath, data),
+        ),
+      )
       .then(() => {
         getAppLogger().info("record saved: %s", filePath);
       })

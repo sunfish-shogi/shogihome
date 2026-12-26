@@ -134,6 +134,12 @@ export type BackupHandler = () => BackupOptions | null | void;
 export class RecordManager {
   private _recordFilePath?: string;
   private _unsaved = false;
+  // 棋譜を変更するたびに増える番号と、別の棋譜に切り替えるたびに増える番号。
+  // ファイルへの書き込みを待つ間に、棋譜が変更されたかどうかを調べるために使用する。
+  private revision = 0;
+  private documentID = 0;
+  // 書き込み中の棋譜の revision と、書き込みの完了を待つ Promise
+  private saving?: { revision: number; promise: Promise<void> };
   private _sourceURL?: string;
   private _positionCounts = new Map<string, number>();
   private _hasMillisecondTime = false;
@@ -182,8 +188,17 @@ export class RecordManager {
     return this._hasMillisecondTime;
   }
 
+  private markAsUnsaved(): void {
+    this._unsaved = true;
+    this.revision++;
+  }
+
+  private onChangeDocument(): void {
+    this.documentID++;
+    this.revision++;
+  }
+
   private updateRecordFilePath(recordFilePath: string | undefined, skipHistory?: boolean): void {
-    this._unsaved = false;
     if (recordFilePath === this._recordFilePath) {
       return;
     }
@@ -199,7 +214,18 @@ export class RecordManager {
     }
     const opts = this.onBackup();
     const kif = exportKIF(this.record, opts || {});
-    await api.saveRecordFileBackup(kif, createRecordPatch(this.record, kif));
+    const patch = createRecordPatch(this.record, kif);
+    // 同じ内容をファイルへ書き込んでいる途中であれば、失敗した場合だけバックアップする。
+    if (this.saving?.revision === this.revision) {
+      const saved = await this.saving.promise.then(
+        () => true,
+        () => false,
+      );
+      if (saved) {
+        return;
+      }
+    }
+    await api.saveRecordFileBackup(kif, patch);
   }
 
   private saveBackupOnBackground(): void {
@@ -211,6 +237,7 @@ export class RecordManager {
   private clearRecord(position?: ImmutablePosition): void {
     this.saveBackupOnBackground();
     this._record.clear(position);
+    this.onChangeDocument();
     this._unsaved = false;
     this._recordFilePath = undefined;
     this._sourceURL = undefined;
@@ -222,6 +249,7 @@ export class RecordManager {
   private replaceRecord(record: Record, option?: replaceRecordOption): void {
     this.saveBackupOnBackground();
     this._record = record;
+    this.onChangeDocument();
     this.resetPositionCounts();
     this.bindRecordHandlers();
     this.updateRecordFilePath(option?.path, option?.skipHistory);
@@ -260,7 +288,7 @@ export class RecordManager {
 
   resetByPosition(position: ImmutablePosition): void {
     this.clearRecord(position);
-    this._unsaved = true;
+    this.markAsUnsaved();
   }
 
   private parseRecordData(data: string, type?: RecordFormatType): Record | Error {
@@ -385,22 +413,55 @@ export class RecordManager {
     return result;
   }
 
-  exportRecordAsBuffer(
+  /**
+   * 棋譜をファイルに保存します。write が成功した場合にのみ保存済みとして扱います。
+   * write を待つ間に棋譜が変更された場合は、変更後の内容は保存されていないため未保存のままになります。
+   */
+  async saveRecordFile(
     path: string,
     opt: ExportOptions & { skipHistory?: boolean },
-  ): ExportResult | Error {
+    write: (data: Uint8Array) => Promise<void>,
+  ): Promise<ExportResult> {
+    const result = this.exportRecordAsBuffer(path, opt);
+    if (result instanceof Error) {
+      throw result;
+    }
+    const revision = this.revision;
+    const documentID = this.documentID;
+    const isNewPath = path !== this._recordFilePath;
+    const promise = write(result.data);
+    this.saving = { revision, promise };
+    try {
+      await promise;
+    } finally {
+      if (this.saving?.promise === promise) {
+        this.saving = undefined;
+      }
+    }
+    if (documentID === this.documentID) {
+      this._recordFilePath = path;
+      if (revision === this.revision) {
+        this._unsaved = false;
+      }
+    }
+    if (isNewPath && !opt.skipHistory) {
+      api.addRecordFileHistory(path);
+    }
+    return result;
+  }
+
+  exportRecordAsBuffer(path: string, opt: ExportOptions): ExportResult | Error {
     const format = detectRecordFileFormatByPath(path);
     if (!format) {
       return new Error(`${t.unknownFileExtension}: ${path}`);
     }
-    const result = exportRecordAsBuffer(this._record, format, opt);
-    this.updateRecordFilePath(path, opt.skipHistory);
-    return result;
+    return exportRecordAsBuffer(this._record, format, opt);
   }
 
   private applyPosition(position: ImmutablePosition): void {
     this._record.clear(position);
-    this._unsaved = true;
+    this.onChangeDocument();
+    this.markAsUnsaved();
     this._recordFilePath = undefined;
     this._hasMillisecondTime = false;
     this.onChangePosition();
@@ -440,7 +501,7 @@ export class RecordManager {
 
   swapWithNextBranch(): boolean {
     if (this._record.swapWithNextBranch()) {
-      this._unsaved = true;
+      this.markAsUnsaved();
       return true;
     }
     return false;
@@ -448,7 +509,7 @@ export class RecordManager {
 
   swapWithPreviousBranch(): boolean {
     if (this._record.swapWithPreviousBranch()) {
-      this._unsaved = true;
+      this.markAsUnsaved();
       return true;
     }
     return false;
@@ -460,7 +521,7 @@ export class RecordManager {
 
   removeCurrentMove(): boolean {
     if (this._record.removeCurrentMove()) {
-      this._unsaved = true;
+      this.markAsUnsaved();
       this.onUpdateTree();
       return true;
     }
@@ -469,7 +530,7 @@ export class RecordManager {
 
   removeNextMove(): boolean {
     if (this._record.removeNextMove()) {
-      this._unsaved = true;
+      this.markAsUnsaved();
       this.onUpdateTree();
       return true;
     }
@@ -482,13 +543,13 @@ export class RecordManager {
 
   updateComment(comment: string): void {
     this._record.current.comment = comment;
-    this._unsaved = true;
+    this.markAsUnsaved();
     this.onUpdateComment();
   }
 
   updateBookmark(bookmark: string): void {
     this._record.current.bookmark = bookmark;
-    this._unsaved = true;
+    this.markAsUnsaved();
     this.onUpdateBookmark();
   }
 
@@ -511,7 +572,7 @@ export class RecordManager {
         this._record.current.comment = add;
         break;
     }
-    this._unsaved = true;
+    this.markAsUnsaved();
     this.onUpdateComment();
   }
 
@@ -544,7 +605,7 @@ export class RecordManager {
       comment = options.header + "\n" + comment;
     }
     this.appendComment(comment, behavior);
-    this._unsaved = true;
+    this.markAsUnsaved();
   }
 
   get inCommentPVs(): Move[][] {
@@ -576,12 +637,12 @@ export class RecordManager {
       this._record.metadata.setStandardMetadata(RecordMetadataKey.BLACK_TIME_LIMIT, blackTime);
       this._record.metadata.setStandardMetadata(RecordMetadataKey.WHITE_TIME_LIMIT, whiteTime);
     }
-    this._unsaved = true;
+    this.markAsUnsaved();
   }
 
   setGameEndMetadata(): void {
     this._record.metadata.setStandardMetadata(RecordMetadataKey.END_DATETIME, getDateTimeString());
-    this._unsaved = true;
+    this.markAsUnsaved();
   }
 
   updateSearchInfo(type: SearchInfoSenderType, searchInfo: SearchInfo): void {
@@ -629,7 +690,7 @@ export class RecordManager {
         this._hasMillisecondTime = true;
       }
     }
-    this._unsaved = true;
+    this.markAsUnsaved();
     return true;
   }
 
@@ -645,7 +706,7 @@ export class RecordManager {
         n++;
       }
       this._record.goto(ply);
-      this._unsaved = true;
+      this.markAsUnsaved();
       this.onUpdateTree();
       return n;
     } finally {
@@ -658,7 +719,7 @@ export class RecordManager {
       return new Error(t.failedToMergeRecordWithDifferentInitialPosition);
     }
     this._record.merge(record);
-    this._unsaved = true;
+    this.markAsUnsaved();
     this._hasMillisecondTime ||= containsMillisecondTime(record);
     restoreCustomData(this._record);
     this.onUpdateTree();
@@ -669,7 +730,7 @@ export class RecordManager {
       return new Error(t.failedToMergeRecordWithDifferentTurn);
     }
     const { successCount, skipCount } = this._record.mergeIntoCurrentPosition(record);
-    this._unsaved = true;
+    this.markAsUnsaved();
     this._hasMillisecondTime ||= containsMillisecondTime(record);
     restoreCustomData(this._record);
     this.onUpdateTree();
@@ -680,7 +741,7 @@ export class RecordManager {
 
   updateStandardMetadata(update: { key: RecordMetadataKey; value: string }): void {
     this._record.metadata.setStandardMetadata(update.key, update.value);
-    this._unsaved = true;
+    this.markAsUnsaved();
   }
 
   on(event: "changePosition", handler: () => void): this;

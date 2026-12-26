@@ -1737,25 +1737,27 @@ class Store {
   ): Promise<void> {
     const appSettings = useAppSettings();
     const recordManager = opt?.recordManager || this.recordManager;
-    const result = recordManager.exportRecordAsBuffer(path, {
-      returnCode: appSettings.returnCode,
-      detectGarbled: opt?.detectGarbled,
-      csa: { v3: appSettings.useCSAV3 },
-      useUTF8ForKifAndKi2: appSettings.useUTF8ForKifAndKi2,
-    });
-    if (result instanceof Error) {
-      throw result;
-    }
-    try {
-      await api.saveRecord(path, result.data);
-      if (result.garbled && !this.garbledNotified) {
-        useMessageStore().enqueue({
-          text: `${t.recordSavedWithGarbledCharacters}\n${t.pleaseConsiderToUseKIFU}\n${t.youCanChangeDefaultRecordFileFormatFromAppSettings}`,
-        });
-        this.garbledNotified = true;
-      }
-    } catch (e) {
-      throw new Error(`${t.failedToSaveRecord}: ${e}`, { cause: e });
+    const result = await recordManager.saveRecordFile(
+      path,
+      {
+        returnCode: appSettings.returnCode,
+        detectGarbled: opt?.detectGarbled,
+        csa: { v3: appSettings.useCSAV3 },
+        useUTF8ForKifAndKi2: appSettings.useUTF8ForKifAndKi2,
+      },
+      async (data) => {
+        try {
+          await api.saveRecord(path, data);
+        } catch (e) {
+          throw new Error(`${t.failedToSaveRecord}: ${e}`, { cause: e });
+        }
+      },
+    );
+    if (result.garbled && !this.garbledNotified) {
+      useMessageStore().enqueue({
+        text: `${t.recordSavedWithGarbledCharacters}\n${t.pleaseConsiderToUseKIFU}\n${t.youCanChangeDefaultRecordFileFormatFromAppSettings}`,
+      });
+      this.garbledNotified = true;
     }
   }
 
