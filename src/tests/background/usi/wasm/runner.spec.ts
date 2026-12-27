@@ -15,6 +15,7 @@ describe("background/usi/wasm/runner", () => {
       path.join(PUBLIC_ENGINES_DIR, "sunfish4-lite", "engine.json"),
       {
         onReceive: (line) => lines.push(line),
+        onStderr: () => {},
         onLog: (message) => logs.push(message),
       },
     );
@@ -56,13 +57,17 @@ describe("background/usi/wasm/runner", () => {
         "export default async (options) => ({ options, postMessage() {}," +
           " addMessageListener() {}, removeMessageListener() {}, terminate() {} });\n",
       );
+      const onStderr = vi.fn();
       const engine = await launchWasmEngine(path.join(dir, "engine.json"), {
         onReceive: () => {},
+        onStderr,
         onLog: () => {},
       });
       const options = (engine as unknown as { options: EngineModuleOptions }).options;
       expect(options.thisProgram).toBe("./this.program");
       expect(options.arguments).toEqual([]);
+      options.printErr?.("error message");
+      expect(onStderr.mock.calls).toStrictEqual([["error message"]]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -72,6 +77,7 @@ describe("background/usi/wasm/runner", () => {
     await expect(
       launchWasmEngine(path.join(PUBLIC_ENGINES_DIR, "not-exists", "engine.json"), {
         onReceive: () => {},
+        onStderr: () => {},
         onLog: () => {},
       }),
     ).rejects.toThrow();

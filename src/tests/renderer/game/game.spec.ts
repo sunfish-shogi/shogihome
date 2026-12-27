@@ -834,4 +834,88 @@ describe("game/game", () => {
       },
     );
   });
+
+  describe("GameManager/failedToStartNextGame", () => {
+    function createPlayers() {
+      const mockBlackPlayer = createMockPlayer({ "position startpos": { usi: "7g7f" } });
+      const mockWhitePlayer = createMockPlayer({
+        "position startpos moves 7g7f": { usi: "resign" },
+      });
+      // 2局目の開始に失敗する。
+      mockBlackPlayer.readyNewGame
+        .mockResolvedValueOnce()
+        .mockRejectedValueOnce(new Error("engine not ready"));
+      const mockPlayerBuilder = createMockPlayerBuilder({
+        [playerURI01]: mockBlackPlayer,
+        [playerURI02]: mockWhitePlayer,
+      });
+      return { mockBlackPlayer, mockWhitePlayer, mockPlayerBuilder };
+    }
+    const settings = { ...gameSettings10m30s, repeat: 2, swapPlayers: false };
+
+    function start(mockPlayerBuilder: PlayerBuilder) {
+      const onError = vi.fn();
+      const onClosed = vi.fn();
+      const manager = new GameManager(new RecordManager(), new Clock(), new Clock())
+        .on("error", onError)
+        .on("closed", onClosed);
+      return {
+        manager,
+        onError,
+        onClosed,
+        started: manager.startLinear(settings, mockPlayerBuilder),
+      };
+    }
+
+    it("close", async () => {
+      const { mockBlackPlayer, mockWhitePlayer, mockPlayerBuilder } = createPlayers();
+      const { manager, onError, onClosed, started } = start(mockPlayerBuilder);
+      await started;
+      await vi.waitFor(() => expect(onClosed).toBeCalled());
+      expect(onError).toBeCalledTimes(1);
+      expect(String(onError.mock.calls[0][0])).toContain("engine not ready");
+      expect(onClosed).toBeCalledTimes(1);
+      // 1局目の結果は失われない。
+      expect(onClosed.mock.calls[0][0]).toMatchObject({ player1: { win: 1 }, total: 1 });
+      expect(onClosed.mock.calls[0][1]).toBe(SpecialMoveType.RESIGN);
+      expect(mockBlackPlayer.close).toBeCalledTimes(1);
+      expect(mockWhitePlayer.close).toBeCalledTimes(1);
+
+      // 同じ GameManager で新しい対局を始められる。
+      await manager.startLinear({ ...settings, repeat: 1 }, mockPlayerBuilder);
+      await vi.waitFor(() => expect(onClosed).toBeCalledTimes(2));
+      expect(onError).toBeCalledTimes(1);
+    });
+
+    it("failedToClosePlayers", async () => {
+      const { mockBlackPlayer, mockPlayerBuilder } = createPlayers();
+      mockBlackPlayer.close.mockRejectedValueOnce(new Error("failed to close"));
+      const { onError, onClosed, started } = start(mockPlayerBuilder);
+      await started;
+      await vi.waitFor(() => expect(onClosed).toBeCalled());
+      expect(onClosed).toBeCalledTimes(1);
+      expect(onError).toBeCalledTimes(2);
+      expect(String(onError.mock.calls[0][0])).toContain("engine not ready");
+      expect(String(onError.mock.calls[1][0])).toContain("failed to close");
+    });
+
+    it("stopDuringStarting", async () => {
+      const { mockBlackPlayer, mockPlayerBuilder } = createPlayers();
+      let rejectReady: (e: Error) => void = () => {};
+      mockBlackPlayer.readyNewGame
+        .mockReset()
+        .mockResolvedValueOnce()
+        .mockReturnValueOnce(new Promise<void>((_, reject) => (rejectReady = reject)));
+      const { manager, onError, onClosed, started } = start(mockPlayerBuilder);
+      await started;
+      await vi.waitFor(() => expect(mockBlackPlayer.readyNewGame).toBeCalledTimes(2));
+      manager.stop();
+      rejectReady(new Error("engine not ready"));
+      await vi.waitFor(() => expect(onClosed).toBeCalled());
+      // stop() の監視周期を過ぎても、終了の通知は1回だけになる。
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      expect(onClosed).toBeCalledTimes(1);
+      expect(onError).toBeCalledTimes(1);
+    });
+  });
 });

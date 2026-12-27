@@ -541,26 +541,32 @@ export class GameManager {
           nextGameConditions === null ||
           nextGameConditions instanceof Error;
         if (complete) {
-          // プレイヤーを解放する。
-          this.closePlayers()
-            .catch((e) => {
-              this.onError(e);
-            })
-            .finally(() => {
-              this.state = GameState.IDLE;
-              this.onClosed(this.results, specialMoveType);
-            });
+          this.close(specialMoveType);
           return;
         }
         // 次の対局を開始する。
         this.state = GameState.STARTING;
         this.goNextGame(nextGameConditions).catch((e) => {
           this.onError(new Error(`GameManager#end: ${t.failedToStartNewGame}: ${e}`));
+          // 対局中でも停止済みでもない状態のまま残ると操作できなくなるため、連続対局を終了する。
+          this.close(specialMoveType);
         });
       })
       .catch((e) => {
         this.onError(new Error(`GameManager#end: ${t.errorOccuredWhileEndingGame}: ${e}`));
         this.state = GameState.PENDING;
+      });
+  }
+
+  private close(specialMoveType: SpecialMoveType): void {
+    // プレイヤーを解放する。
+    this.closePlayers()
+      .catch((e) => {
+        this.onError(e);
+      })
+      .finally(() => {
+        this.state = GameState.IDLE;
+        this.onClosed(this.results, specialMoveType);
       });
   }
 

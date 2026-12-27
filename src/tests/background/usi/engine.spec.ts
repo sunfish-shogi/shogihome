@@ -3,6 +3,7 @@
 import * as log4js from "log4js";
 import { EngineProcess, GameResult } from "@/background/usi/engine.js";
 import { ChildProcess } from "@/background/usi/process.js";
+import { getNopLogger } from "@/tests/mock/log.js";
 import { MockedClass } from "vitest";
 
 vi.mock("@/background/usi/process.js");
@@ -46,6 +47,21 @@ function bindHandlers(engine: EngineProcess) {
 describe("background/usi/engine", () => {
   afterEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("stderr", () => {
+    const logger = { ...getNopLogger(), info: vi.fn() };
+    const engine = new EngineProcess("/path/to/engine", 123, logger, {});
+    const handlers = bindHandlers(engine);
+    engine.launch();
+    const onStderr = getChildProcessHandler(mockChildProcess, "stderr");
+    onStderr("info string loading...");
+    expect(logger.info).lastCalledWith("sid=%d: stderr: %s", 123, "info string loading...");
+    // USI のコマンドとしては扱わない。
+    expect(engine.lastReceived).toBeUndefined();
+    expect(handlers.info).not.toBeCalled();
+    engine.quit();
+    getChildProcessHandler(mockChildProcess, "close")();
   });
 
   it("get-options", async () => {
