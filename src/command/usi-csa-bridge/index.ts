@@ -203,17 +203,18 @@ async function main() {
       extension: recordFileFormat() || cliSettings.recordFileFormat || RecordFileFormat.KIF,
     });
     const filePath = path.join(dir, fileName);
-    fs.promises
-      .mkdir(dir, { recursive: true })
-      .then(() =>
-        recordManager.saveRecordFile(
-          filePath,
-          {
-            returnCode,
-            csa: { v3: useCSAV3() },
-          },
-          (data) => fs.promises.writeFile(filePath, data),
-        ),
+    // ディレクトリの作成を待つ間に次の対局が始まる場合があるため、先に棋譜を書き出す。
+    recordManager
+      .saveRecordFile(
+        filePath,
+        {
+          returnCode,
+          csa: { v3: useCSAV3() },
+        },
+        async (data) => {
+          await fs.promises.mkdir(dir, { recursive: true });
+          await fs.promises.writeFile(filePath, data);
+        },
       )
       .then(() => {
         getAppLogger().info("record saved: %s", filePath);

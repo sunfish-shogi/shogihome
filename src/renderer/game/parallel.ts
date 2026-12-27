@@ -161,7 +161,13 @@ export class ParallelGameManager {
         .on("gameResult", (summary) => {
           this.trackPairResult(summary.pairIndex, summary.result);
         })
-        .on("closed", onClosed)
+        .on("closed", () => {
+          // 最後の対局の棋譜は次の棋譜に切り替わらないため、保存されていなければここでバックアップする。
+          if (recordManager.record.moves.length > 1) {
+            recordManager.saveBackup().catch((e) => this.onError(e));
+          }
+          onClosed();
+        })
         .on("error", (e) => {
           this.onError(e);
         });

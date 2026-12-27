@@ -256,6 +256,51 @@ describe("renderer/game/parallel", () => {
     );
   });
 
+  describe("ParallelGameManager/lastGameBackup", () => {
+    function play(opt: { failedToSave: boolean; failedToStart?: boolean }) {
+      mockAPI.saveRecordFileBackup.mockResolvedValue();
+      const mockPlayer01 = createMockPlayer({ "position startpos": { usi: "7g7f" } });
+      const mockPlayer02 = createMockPlayer({
+        "position startpos moves 7g7f": { usi: "resign" },
+      });
+      if (opt.failedToStart) {
+        mockPlayer01.readyNewGame.mockRejectedValue(new Error("engine not ready"));
+      }
+      const handlers = createMockHandlers();
+      handlers.onSaveRecord = (_, recordManager) => {
+        recordManager
+          .saveRecordFile("/game.kif", {}, () =>
+            opt.failedToSave ? Promise.reject(new Error("EACCES")) : Promise.resolve(),
+          )
+          .catch(() => {});
+      };
+      return invoke(
+        handlers,
+        { ...gameSettings10m30s, repeat: 1, parallelism: 1 },
+        createMockPlayerBuilder({ [playerURI01]: mockPlayer01, [playerURI02]: mockPlayer02 }),
+        () => {},
+      );
+    }
+
+    it("failedToSave", async () => {
+      await play({ failedToSave: true });
+      await vi.waitFor(() => expect(mockAPI.saveRecordFileBackup).toBeCalledTimes(1));
+      expect(mockAPI.saveRecordFileBackup.mock.calls[0][0]).toContain("７六歩");
+    });
+
+    it("saved", async () => {
+      await play({ failedToSave: false });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(mockAPI.saveRecordFileBackup).not.toBeCalled();
+    });
+
+    it("failedToStart", async () => {
+      await play({ failedToSave: false, failedToStart: true });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(mockAPI.saveRecordFileBackup).not.toBeCalled();
+    });
+  });
+
   it("ParallelGameManager/validation/parallelismLessThan1", async () => {
     const manager = new ParallelGameManager();
     const mockPlayerBuilder = createMockPlayerBuilder({});

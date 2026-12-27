@@ -779,6 +779,42 @@ describe("record/manager", () => {
       expect(addHistory.mock.calls).toStrictEqual([[path], ["/auto/save.kifu"]]);
     });
 
+    // 同じファイルへの書き込みが重なった場合は、始めた順に書き込む。
+    it("samePath", async () => {
+      const { recordManager, addHistory, write, resolve } = setup();
+      const files: string[] = [];
+      const autoSaving = recordManager.saveRecordFile(path, {}, async (data) => {
+        await write(data);
+        files.push(new TextDecoder().decode(data));
+      });
+      append(recordManager, "3c3d");
+      const saving = recordManager.saveRecordFile(path, {}, async (data) => {
+        files.push(new TextDecoder().decode(data));
+      });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(files).toHaveLength(0);
+      resolve();
+      await Promise.all([autoSaving, saving]);
+      expect(files).toHaveLength(2);
+      expect(files[1]).toContain("３四歩");
+      expect(recordManager.unsaved).toBeFalsy();
+      expect(addHistory).toBeCalledTimes(1);
+    });
+
+    it("samePath/olderSaveFailed", async () => {
+      const { recordManager, addHistory, write, reject } = setup();
+      const autoSaving = recordManager.saveRecordFile(path, {}, write);
+      const write2 = vi.fn().mockResolvedValue(undefined);
+      const saving = recordManager.saveRecordFile(path, {}, write2);
+      reject();
+      await expect(autoSaving).rejects.toThrow("EACCES");
+      await saving;
+      expect(write2).toBeCalledTimes(1);
+      expect(addHistory.mock.calls).toStrictEqual([[path]]);
+      expect(recordManager.unsaved).toBeFalsy();
+      expect(recordManager.recordFilePath).toBe(path);
+    });
+
     it("newerSaveFailed", async () => {
       const { recordManager, write, resolve } = setup();
       const autoSaving = recordManager.saveRecordFile("/auto/save.kifu", {}, write);
@@ -845,6 +881,26 @@ describe("record/manager", () => {
         await closing;
         expect(saveBackup).toBeCalledTimes(1);
         expect(saveBackup.mock.calls[0][0]).toContain("７六歩");
+      });
+
+      // 現在の棋譜のバックアップに失敗しても、切り替える前の棋譜のバックアップを待つ。
+      it("failedToBackupCurrentRecord", async () => {
+        const { recordManager, saveBackup, write, reject } = setup();
+        const saving = recordManager.saveRecordFile(path, {}, write);
+        recordManager.reset();
+        append(recordManager, "2g2f");
+        saveBackup.mockRejectedValueOnce(new Error("backup failed"));
+        const onClosed = vi.fn();
+        const closing = recordManager.saveBackup().catch(onClosed);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        expect(saveBackup).toBeCalledTimes(1);
+        expect(onClosed).not.toBeCalled();
+        reject();
+        await expect(saving).rejects.toThrow("EACCES");
+        await closing;
+        expect(onClosed.mock.calls[0][0].message).toBe("backup failed");
+        expect(saveBackup).toBeCalledTimes(2);
+        expect(saveBackup.mock.calls[1][0]).toContain("７六歩");
       });
     });
   });

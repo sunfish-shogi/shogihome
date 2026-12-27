@@ -140,6 +140,8 @@ export class RecordManager {
   private documentID = 0;
   // 書き込み中の棋譜の revision と、書き込みの完了を待つ Promise
   private saving?: { revision: number; promise: Promise<void> };
+  // ファイルパスごとの、最後に始めた書き込みの完了を待つ Promise
+  private writes = new Map<string, Promise<void>>();
   // 保存を開始した順の番号と、recordFilePath に反映した保存の番号
   private lastSaveID = 0;
   private appliedSaveID = 0;
@@ -217,7 +219,11 @@ export class RecordManager {
    * 未保存の棋譜をバックアップします。既に切り替えた棋譜のバックアップが残っている場合は、その完了も待ちます。
    */
   async saveBackup(): Promise<void> {
-    await Promise.all([this.backupCurrentRecord(), this.backgroundBackup]);
+    try {
+      await this.backupCurrentRecord();
+    } finally {
+      await this.backgroundBackup;
+    }
   }
 
   private async backupCurrentRecord(): Promise<void> {
@@ -430,6 +436,7 @@ export class RecordManager {
   /**
    * 棋譜をファイルに保存します。write が成功した場合にのみ保存済みとして扱います。
    * write を待つ間に棋譜が変更された場合は、変更後の内容は保存されていないため未保存のままになります。
+   * 同じファイルへの書き込みが重なった場合は、前の書き込みが終わってから write を呼び出します。
    */
   async saveRecordFile(
     path: string,
@@ -443,8 +450,12 @@ export class RecordManager {
     const revision = this.revision;
     const documentID = this.documentID;
     const saveID = ++this.lastSaveID;
-    const isNewPath = path !== this._recordFilePath;
-    const promise = write(result.data);
+    const previous = this.writes.get(path);
+    let isNewPath = path !== this._recordFilePath;
+    const promise = previous
+      ? previous.catch(() => {}).then(() => write(result.data))
+      : write(result.data);
+    this.writes.set(path, promise);
     this.saving = { revision, promise };
     try {
       await promise;
@@ -452,8 +463,12 @@ export class RecordManager {
       if (this.saving?.promise === promise) {
         this.saving = undefined;
       }
+      if (this.writes.get(path) === promise) {
+        this.writes.delete(path);
+      }
     }
     if (documentID === this.documentID) {
+      isNewPath = path !== this._recordFilePath;
       // 後から始めた保存が先に完了していた場合は、そのパスを維持する。
       if (saveID > this.appliedSaveID) {
         this._recordFilePath = path;
@@ -508,6 +523,19 @@ export class RecordManager {
 
   changePly(ply: number): void {
     this._record.goto(ply);
+  }
+
+  /**
+   * 指定した手数まで戻して以降の指し手を削除し、そこから始まる別の棋譜として扱います。
+   */
+  restartFromPly(ply: number): void {
+    this.saveBackupOnBackground();
+    this._record.goto(ply);
+    this._record.removeNextMove();
+    this.onChangeDocument();
+    this.markAsUnsaved();
+    this._recordFilePath = undefined;
+    this.onUpdateTree();
   }
 
   changeBranch(index: number): boolean {
