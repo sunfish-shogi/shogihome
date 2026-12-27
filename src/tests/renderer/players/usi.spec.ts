@@ -595,7 +595,7 @@ describe("usi", () => {
     expect(mockAPI.usiQuit).toBeCalledWith(100);
   });
 
-  // 詰みと評価値は、後から届いた方だけを残す。
+  // 詰みの後に評価値が届いたら、古い詰みを残さない。
   it("onUSIInfo/mateAndScore", async () => {
     vi.useFakeTimers();
     mockAPI.usiLaunch.mockResolvedValueOnce(100);
@@ -616,7 +616,8 @@ describe("usi", () => {
     expect(update({ depth: 11, nodes: 100 })).toEqual({ mate: -5, depth: 11 });
     expect(update({ depth: 12, scoreCP: 100 })).toEqual({ score: -100, depth: 12 });
     expect(update({ nodes: 200 })).toEqual({ score: -100, depth: 12 });
-    expect(update({ scoreMate: -3 })).toEqual({ mate: 3, depth: 12 });
+    // 詰みが届いた場合は、直前の評価値を残す。
+    expect(update({ scoreMate: -3 })).toEqual({ score: -100, mate: 3, depth: 12 });
     expect(update({ scoreCP: 0 }).mate).toBeUndefined();
     expect(onSearchInfo.mock.lastCall![0].score).toBe(0);
     await player.close();
