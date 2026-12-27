@@ -359,6 +359,77 @@ describe("renderer/game/parallel", () => {
       expect(mockAPI.saveRecordFileBackup.mock.calls[0][0]).toContain("７六歩");
     });
 
+    // エンジンの終了を待っている間も、終局した棋譜のバックアップを待つ。
+    it("waitForBackups/closingPlayers", async () => {
+      mockAPI.saveRecordFileBackup.mockResolvedValue();
+      const mockPlayer01 = createMockPlayer({ "position startpos": { usi: "7g7f" } });
+      const mockPlayer02 = createMockPlayer({
+        "position startpos moves 7g7f": { usi: "resign" },
+      });
+      let resolveClose: () => void = () => {};
+      mockPlayer01.close.mockReturnValue(new Promise<void>((resolve) => (resolveClose = resolve)));
+      let rejectSave: (e: Error) => void = () => {};
+      const onClosed = vi.fn();
+      const manager = new ParallelGameManager()
+        .on("saveRecord", (_, recordManager) => {
+          recordManager
+            .saveRecordFile(
+              "/closing.kif",
+              {},
+              () => new Promise<void>((_, reject) => (rejectSave = reject)),
+            )
+            .catch(() => {});
+        })
+        .on("closed", onClosed);
+      await manager.start(
+        { ...gameSettings10m30s, repeat: 1, parallelism: 1 },
+        createMockPlayerBuilder({ [playerURI01]: mockPlayer01, [playerURI02]: mockPlayer02 }),
+      );
+      await vi.waitFor(() => expect(mockPlayer01.close).toBeCalledTimes(1));
+      const onFinished = vi.fn();
+      const waiting = manager.waitForBackups().then(onFinished);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(onClosed).not.toBeCalled();
+      expect(onFinished).not.toBeCalled();
+      rejectSave(new Error("EACCES"));
+      await waiting;
+      expect(mockAPI.saveRecordFileBackup).toBeCalledTimes(1);
+      expect(mockAPI.saveRecordFileBackup.mock.calls[0][0]).toContain("７六歩");
+      // 終了した後に重ねてバックアップしない。
+      resolveClose();
+      await vi.waitFor(() => expect(onClosed).toBeCalledTimes(1));
+      await manager.waitForBackups();
+      expect(mockAPI.saveRecordFileBackup).toBeCalledTimes(1);
+    });
+
+    // 中断した時に読み込み済みの、次の対局の開始局面はバックアップしない。
+    it("interrupted/startPositionWithMoves", async () => {
+      mockAPI.saveRecordFileBackup.mockResolvedValue();
+      const mockPlayer01 = createMockPlayer({
+        "position startpos moves 2g2f 8c8d": { usi: "no-reply" },
+      });
+      const mockPlayer02 = createMockPlayer({});
+      const onClosed = vi.fn();
+      const manager = new ParallelGameManager().on("closed", onClosed);
+      await manager.start(
+        {
+          ...gameSettings10m30s,
+          startPosition: "sfen",
+          startPositionSFEN: "position startpos moves 2g2f 8c8d",
+          repeat: 2,
+          parallelism: 1,
+          enableAutoSave: false,
+        },
+        createMockPlayerBuilder({ [playerURI01]: mockPlayer01, [playerURI02]: mockPlayer02 }),
+      );
+      manager.stop();
+      await vi.waitFor(() => expect(onClosed).toBeCalledTimes(1));
+      await manager.waitForBackups();
+      const backups = mockAPI.saveRecordFileBackup.mock.calls.map(([kif]) => kif);
+      expect(backups).toHaveLength(1);
+      expect(backups[0]).toContain("中断");
+    });
+
     it("saved", async () => {
       await play({ failedToSave: false });
       await new Promise((resolve) => setTimeout(resolve, 20));
