@@ -33,6 +33,7 @@ import {
   createMockPlayer,
   createMockPlayerBuilder,
 } from "@/tests/mock/player.js";
+import { Player } from "@/renderer/players/player.js";
 import { Mocked } from "vitest";
 
 vi.mock("@/renderer/ipc/api.js");
@@ -653,6 +654,131 @@ P-
     expect(mockHandlers.onError).toBeCalledTimes(0);
     expect(recordManager.record.moves).toHaveLength(10);
     expect(recordManager.record.moves[9].move).toStrictEqual(specialMove(SpecialMoveType.RESIGN));
+  });
+
+  describe("CSAGameManager/logout/duringLogin", () => {
+    function deferred<T>() {
+      let resolve!: (value: T) => void;
+      let reject!: (e: Error) => void;
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    }
+
+    function setup() {
+      mockAPI.csaLogin.mockReset().mockResolvedValue(101);
+      mockAPI.csaAgree.mockResolvedValue();
+      mockAPI.csaLogout.mockResolvedValue();
+      const manager = new CSAGameManager(new RecordManager(), new Clock(), new Clock());
+      return { manager, handlers: applyMockHandlers(manager) };
+    }
+
+    // キャンセル後の状態と、続けて新しい対局を始められることを確認する。
+    async function assertCanceled({ manager, handlers }: ReturnType<typeof setup>) {
+      await vi.advanceTimersByTimeAsync(60e3);
+      expect(manager.state).toBe(CSAGameState.OFFLINE);
+      expect(manager.sessionID).toBe(0);
+      expect(handlers.onClosed).toBeCalledTimes(1);
+      expect(handlers.onError).not.toBeCalled();
+      mockAPI.csaLogin.mockResolvedValue(201);
+      const player = createMockPlayer({});
+      await manager.login(csaGameSettings, createMockPlayerBuilder({ [playerURI]: player }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(manager.state).toBe(CSAGameState.READY);
+      expect(manager.sessionID).toBe(201);
+      expect(player.close).not.toBeCalled();
+    }
+
+    it.each(["resolved", "rejected"])("readyNewGame/%s", async (result) => {
+      const context = setup();
+      const ready = deferred<void>();
+      const player = createMockPlayer({});
+      player.readyNewGame.mockReturnValue(ready.promise);
+      await context.manager.login(
+        csaGameSettings,
+        createMockPlayerBuilder({ [playerURI]: player }),
+      );
+      expect(context.manager.state).toBe(CSAGameState.PLAYER_SETUP);
+      context.manager.logout();
+      if (result === "resolved") {
+        ready.resolve();
+      } else {
+        ready.reject(new Error("closed"));
+      }
+      await vi.advanceTimersByTimeAsync(60e3);
+      expect(mockAPI.csaLogin).not.toBeCalled();
+      expect(player.close).toBeCalledTimes(1);
+      await assertCanceled(context);
+    });
+
+    it.each(["resolved", "rejected"])("csaLogin/%s", async (result) => {
+      const context = setup();
+      const login = deferred<number>();
+      mockAPI.csaLogin.mockReturnValueOnce(login.promise);
+      const player = createMockPlayer({});
+      await context.manager.login(
+        csaGameSettings,
+        createMockPlayerBuilder({ [playerURI]: player }),
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(context.manager.state).toBe(CSAGameState.WAITING_LOGIN);
+      context.manager.logout();
+      expect(context.manager.state).toBe(CSAGameState.OFFLINE);
+      if (result === "resolved") {
+        login.resolve(101);
+      } else {
+        login.reject(new Error("failed"));
+      }
+      await vi.advanceTimersByTimeAsync(60e3);
+      // 接続を始めてしまったセッションは切断する。
+      expect(mockAPI.csaLogout.mock.calls).toStrictEqual(result === "resolved" ? [[101]] : []);
+      expect(mockAPI.csaLogin).toBeCalledTimes(1);
+      expect(context.handlers.onGameNext).not.toBeCalled();
+      expect(player.close).toBeCalledTimes(1);
+      await assertCanceled(context);
+    });
+
+    // 1局ごとにエンジンを再起動する設定で、再起動の途中にキャンセルする。
+    it.each(["close", "build", "buildError"])("restartPlayer/%s", async (step) => {
+      const context = setup();
+      const { manager } = context;
+      const player1 = createMockPlayer({});
+      const player2 = createMockPlayer({});
+      const close = deferred<void>();
+      const build = deferred<Player>();
+      player1.close.mockReturnValue(close.promise);
+      const builder = {
+        build: vi.fn().mockResolvedValueOnce(player1).mockReturnValueOnce(build.promise),
+      };
+      await manager.login({ ...csaGameSettings, repeat: 2, restartPlayerEveryGame: true }, builder);
+      await vi.advanceTimersByTimeAsync(0);
+      onCSAGameSummary(101, csaGameSummary);
+      onCSAGameResult(101, CSASpecialMove.UNKNOWN, CSAGameResult.CHUDAN);
+      expect(mockAPI.csaLogout).toBeCalledTimes(1);
+      expect(manager.state).toBe(CSAGameState.PLAYER_SETUP);
+      if (step === "close") {
+        manager.logout();
+        close.resolve();
+      } else {
+        close.resolve();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(builder.build).toBeCalledTimes(2);
+        manager.logout();
+        if (step === "build") {
+          build.resolve(player2);
+        } else {
+          build.reject(new Error("failed"));
+        }
+      }
+      await vi.advanceTimersByTimeAsync(60e3);
+      expect(builder.build).toBeCalledTimes(step === "close" ? 1 : 2);
+      expect(mockAPI.csaLogin).toBeCalledTimes(1);
+      expect(player1.close).toBeCalledTimes(1);
+      expect(player2.close).toBeCalledTimes(step === "build" ? 1 : 0);
+      await assertCanceled(context);
+    });
   });
 
   it("CSAGameManager/engineLaunchError", async () => {

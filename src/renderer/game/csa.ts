@@ -72,6 +72,8 @@ export class CSAGameManager {
   private searchInfo?: SearchInfo;
   private playerBuilder = defaultPlayerBuilder();
   private retryTimer?: NodeJS.Timeout;
+  // ログインの処理の番号。非同期処理を待つ間に close が呼ばれたことを検出するために使用する。
+  private loginID = 0;
   private onSaveRecord: SaveRecordCallback = () => {};
   private onGameNext: GameNextCallback = () => {};
   private onNewGame: NewGameCallback = () => {};
@@ -180,35 +182,62 @@ export class CSAGameManager {
     this.playerBuilder = playerBuilder;
     this.repeat = 0;
     // プレイヤーを初期化する。
+    const loginID = ++this.loginID;
     try {
-      this.player = await this.playerBuilder.build(this._settings.player, (info) =>
-        this.recordManager.updateSearchInfo(SearchInfoSenderType.OPPONENT, info),
-      );
+      await this.buildPlayer(loginID);
     } catch (e) {
-      this._state = CSAGameState.OFFLINE;
+      if (loginID === this.loginID) {
+        this._state = CSAGameState.OFFLINE;
+      }
       throw e;
+    }
+    if (loginID !== this.loginID) {
+      return;
     }
     // サーバーへのログインと対局開始を試みる。
     // NOTICE: エラーの場合は自動的にリトライするのでこの関数の呼び元にはエラーを伝搬しない。
     this.doLogin().catch(this.onError);
   }
 
+  /**
+   * プレイヤーを初期化する。初期化を待つ間に close が呼ばれた場合は、作成したプレイヤーを解放する。
+   */
+  private async buildPlayer(loginID: number): Promise<void> {
+    const player = await this.playerBuilder.build(this._settings.player, (info) =>
+      this.recordManager.updateSearchInfo(SearchInfoSenderType.OPPONENT, info),
+    );
+    if (loginID !== this.loginID) {
+      this.closePlayer(player);
+      return;
+    }
+    this.player = player;
+  }
+
   private async relogin(): Promise<void> {
     // 1局ごとにエンジンを再起動するオプションが選択されている場合は一度エンジンを停止してからスタートしなおす。
     if (this.settings.restartPlayerEveryGame) {
+      const loginID = ++this.loginID;
       this._state = CSAGameState.PLAYER_SETUP;
       if (this.player) {
-        await this.player.close();
+        const player = this.player;
         this.player = undefined;
+        await player.close();
+        if (loginID !== this.loginID) {
+          return;
+        }
       }
       try {
-        this.player = await this.playerBuilder.build(this._settings.player, (info) =>
-          this.recordManager.updateSearchInfo(SearchInfoSenderType.OPPONENT, info),
-        );
+        await this.buildPlayer(loginID);
       } catch (e) {
+        if (loginID !== this.loginID) {
+          return;
+        }
         this._state = CSAGameState.LOGIN_FAILED;
         this.close(ReloginBehavior.RELOGIN_WITH_INTERVAL);
         throw e;
+      }
+      if (loginID !== this.loginID) {
+        return;
       }
     }
     await this.doLogin();
@@ -218,13 +247,21 @@ export class CSAGameManager {
     if (!this.player) {
       throw new Error("CSAGameManager#login: player is not initialized");
     }
+    const loginID = ++this.loginID;
     try {
       // プレイヤーに対局開始を通知する。
       this._state = CSAGameState.PLAYER_SETUP;
       await this.player.readyNewGame();
+      if (loginID !== this.loginID) {
+        return;
+      }
       // CSA サーバーにログインする。
       this._state = CSAGameState.WAITING_LOGIN;
       const sessionID = await api.csaLogin(this._settings.server);
+      if (loginID !== this.loginID) {
+        this.logoutSession(sessionID);
+        return;
+      }
       // セッション ID を記憶する。
       this._sessionID = sessionID;
       // ステータスを更新する。
@@ -232,6 +269,9 @@ export class CSAGameManager {
       entrySession(this.sessionID, this);
       this.onGameNext();
     } catch (e) {
+      if (loginID !== this.loginID) {
+        return;
+      }
       this._state = CSAGameState.LOGIN_FAILED;
       this.close(ReloginBehavior.RELOGIN_WITH_INTERVAL);
       throw new Error(`CSAGameManager#login: ${t.failedToStartNewGame}: ${e}`, { cause: e });
@@ -255,11 +295,28 @@ export class CSAGameManager {
     this.close(ReloginBehavior.DO_NOT_RELOGIN);
   }
 
+  private closePlayer(player: Player): void {
+    player.close().catch((e) => {
+      this.onError(new Error(`CSAGameManager#close: ${t.failedToShutdownEngines}: ${e}`));
+    });
+  }
+
+  private logoutSession(sessionID: number): void {
+    api.csaLogout(sessionID).catch((e) => {
+      this.onError(
+        new Error(`CSAGameManager#close: ${t.errorOccuredWhileLogoutFromCSAServer}: ${e}`),
+      );
+    });
+  }
+
   private close(reloginBehavior: ReloginBehavior): void {
-    // 既に停止済みであるかログインの非同期処理を待っている場合は何もしない。
-    if (this._state === CSAGameState.OFFLINE || this._state === CSAGameState.WAITING_LOGIN) {
+    // 既に停止済みの場合は何もしない。
+    if (this._state === CSAGameState.OFFLINE) {
       return;
     }
+
+    // ログインの非同期処理を待っている場合は中断させる。
+    this.loginID++;
 
     // 自動保存が有効な場合は棋譜を保存する。
     if (this._state === CSAGameState.GAME && this.settings.enableAutoSave) {
@@ -275,11 +332,7 @@ export class CSAGameManager {
     // CSA プロトコルのセッションが存在する場合は切断する。
     if (this.sessionID) {
       releaseSession(this.sessionID);
-      api.csaLogout(this.sessionID).catch((e) => {
-        this.onError(
-          new Error(`CSAGameManager#close: ${t.errorOccuredWhileLogoutFromCSAServer}: ${e}`),
-        );
-      });
+      this.logoutSession(this.sessionID);
       this._sessionID = 0;
     }
 
@@ -299,9 +352,7 @@ export class CSAGameManager {
     // 連続対局の条件を満たしていない場合はプレイヤーセッションを閉じ、ハンドラーを呼び出して終了する。
     if (reloginBehavior === ReloginBehavior.DO_NOT_RELOGIN || this.repeat >= this.settings.repeat) {
       if (this.player) {
-        this.player.close().catch((e) => {
-          this.onError(new Error(`CSAGameManager#close: ${t.failedToShutdownEngines}: ${e}`));
-        });
+        this.closePlayer(this.player);
         this.player = undefined;
       }
       this.onClosed();

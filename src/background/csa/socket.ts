@@ -42,6 +42,9 @@ export class Socket {
       });
     this.readline = readline(this.socket);
     this.readline.on("line", handlers.onRead);
+    // readline はソケットのエラーを自身の error イベントとしても発生させる。処理しないと
+    // 未捕捉の例外になる。エラーは上の handlers.onError で通知済みのため何もしない。
+    this.readline.on("error", () => {});
   }
 
   write(line: string): void {
@@ -50,6 +53,13 @@ export class Socket {
 
   end(): void {
     this.socket.end();
+  }
+
+  /**
+   * 送信中のデータや接続の完了を待たずに切断する。
+   */
+  destroy(): void {
+    this.socket.destroy();
   }
 
   private closeReadline(): void {
