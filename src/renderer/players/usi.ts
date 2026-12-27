@@ -407,13 +407,16 @@ export class USIPlayer implements Player {
         : infoCommand.currmove
           ? [infoCommand.currmove]
           : undefined;
+    // 詰みと評価値は同時に成り立たないため、一方が届いたらもう一方の古い値を残さない。
+    const hasScore = infoCommand.scoreCP !== undefined || infoCommand.scoreMate !== undefined;
+    const previous = hasScore ? undefined : this.info;
     // 情報を更新する。
     this.info = {
       usi: usi,
       depth: infoCommand.depth ?? this.info?.depth,
       nodes: infoCommand.nodes ?? this.info?.nodes,
-      score: (infoCommand.scoreCP && infoCommand.scoreCP * sign) ?? this.info?.score,
-      mate: (infoCommand.scoreMate && infoCommand.scoreMate * sign) ?? this.info?.mate,
+      score: (infoCommand.scoreCP && infoCommand.scoreCP * sign) ?? previous?.score,
+      mate: (infoCommand.scoreMate && infoCommand.scoreMate * sign) ?? previous?.mate,
       pv: (pv && parseUSIPV(this.position, pv)) ?? this.info?.pv,
     };
     // Ponder 中はハンドラーを呼ばない。

@@ -11,6 +11,7 @@ import { Move, parsePV, Record } from "tsshogi";
 import { testUSIEngine, testUSIEngineWithPonder } from "@/tests/mock/usi.js";
 import { Mocked } from "vitest";
 import { BookMoveSelectionRule } from "@/common/settings/usi.js";
+import { USIInfoCommand } from "@/common/game/usi.js";
 
 vi.mock("@/renderer/ipc/api.js");
 
@@ -592,5 +593,32 @@ describe("usi", () => {
     expect(onSearchInfo).toBeCalledTimes(3);
     await player.close();
     expect(mockAPI.usiQuit).toBeCalledWith(100);
+  });
+
+  // 詰みと評価値は、後から届いた方だけを残す。
+  it("onUSIInfo/mateAndScore", async () => {
+    vi.useFakeTimers();
+    mockAPI.usiLaunch.mockResolvedValueOnce(100);
+    const usi = "position startpos moves 7g7f";
+    const record = Record.newByUSI(usi) as Record;
+    const onSearchInfo = vi.fn();
+    const player = new USIPlayer(testUSIEngine, { timeoutSeconds: 10 }, onSearchInfo);
+    await player.launch();
+    await player.startResearch(record.position, usi);
+    const update = (info: USIInfoCommand) => {
+      onUSIInfo(100, usi, info);
+      vi.runOnlyPendingTimers();
+      const { score, mate, depth } = onSearchInfo.mock.lastCall![0];
+      return { score, mate, depth };
+    };
+    expect(update({ depth: 10, scoreMate: 5 })).toEqual({ mate: -5, depth: 10 });
+    // 評価値も詰みも含まない場合は維持する。
+    expect(update({ depth: 11, nodes: 100 })).toEqual({ mate: -5, depth: 11 });
+    expect(update({ depth: 12, scoreCP: 100 })).toEqual({ score: -100, depth: 12 });
+    expect(update({ nodes: 200 })).toEqual({ score: -100, depth: 12 });
+    expect(update({ scoreMate: -3 })).toEqual({ mate: 3, depth: 12 });
+    expect(update({ scoreCP: 0 }).mate).toBeUndefined();
+    expect(onSearchInfo.mock.lastCall![0].score).toBe(0);
+    await player.close();
   });
 });
