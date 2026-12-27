@@ -3,7 +3,7 @@ import { GameResults } from "@/renderer/game/result.js";
 import { RecordManager } from "@/renderer/record/manager.js";
 import { playerURI01, playerURI02, gameSettings10m30s } from "@/tests/mock/game.js";
 import { createMockPlayer, createMockPlayerBuilder } from "@/tests/mock/player.js";
-import { GameSettings } from "@/common/settings/game.js";
+import { GameSettings, JishogiRule } from "@/common/settings/game.js";
 import { PlayerBuilder } from "@/renderer/players/builder.js";
 import api, { API } from "@/renderer/ipc/api.js";
 import { Mocked } from "vitest";
@@ -441,6 +441,39 @@ describe("renderer/game/parallel", () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(mockAPI.saveRecordFileBackup).not.toBeCalled();
     });
+  });
+
+  // 宣言による引き分けも SPRT の集計に含める。
+  it("ParallelGameManager/sprt/declarationDraw", async () => {
+    const usi =
+      "position sfen 1Rn1S+S2+B/2S1GGppK/4pG2L/5G2+B/9/5n3/1+p+l6/+lk7/9 b RS2NL2P12p 1 moves 4d5c 2b2c";
+    const mockPlayer01 = createMockPlayer({ [usi]: { usi: "win" } });
+    const mockPlayer02 = createMockPlayer({ [usi]: { usi: "win" } });
+    const mockHandlers = createMockHandlers();
+    const settings = {
+      ...gameSettings10m30s,
+      startPosition: "sfen" as const,
+      startPositionSFEN: usi,
+      jishogiRule: JishogiRule.GENERAL24,
+      swapPlayers: true,
+      parallelism: 1,
+      sprtEnabled: true,
+    };
+    settings.sprt = { ...settings.sprt, maxGames: 2 };
+    const onClosed = vi.fn();
+    const manager = new ParallelGameManager()
+      .on("error", mockHandlers.onError)
+      .on("closed", onClosed);
+    await manager.start(
+      settings,
+      createMockPlayerBuilder({ [playerURI01]: mockPlayer01, [playerURI02]: mockPlayer02 }),
+    );
+    await vi.waitFor(() => expect(onClosed).toBeCalledTimes(1));
+    const [results, sprtSummary] = onClosed.mock.calls[0];
+    expect(results.draw).toBe(2);
+    expect(results.invalid).toBe(0);
+    expect(sprtSummary).toBeDefined();
+    expect(mockHandlers.onError).not.toBeCalled();
   });
 
   it("ParallelGameManager/validation/parallelismLessThan1", async () => {
