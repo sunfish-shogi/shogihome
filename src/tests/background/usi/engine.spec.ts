@@ -88,6 +88,7 @@ describe("background/usi/engine", () => {
     onReceive("option name Filename type filename default /path/to/file");
     onReceive("option name SpinA type spin");
     onReceive("option name SpinB type spin default 8 min -20 max 30");
+    onReceive("option name BookFile type string default C:/Program Files/My Engine/book.db");
     onReceive("usiok");
     expect(handlers.usiok).toBeCalledTimes(1);
     expect(engine.name).toBe("DummyEngine");
@@ -116,6 +117,12 @@ describe("background/usi/engine", () => {
       Filename: { name: "Filename", type: "filename", default: "/path/to/file", order: 106 },
       SpinA: { name: "SpinA", type: "spin", order: 107 },
       SpinB: { name: "SpinB", type: "spin", default: 8, min: -20, max: 30, order: 108 },
+      BookFile: {
+        name: "BookFile",
+        type: "string",
+        default: "C:/Program Files/My Engine/book.db",
+        order: 109,
+      },
     });
     engine.quit();
     expect(mockChildProcess.prototype.send).toBeCalledTimes(2);
