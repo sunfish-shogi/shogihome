@@ -30,12 +30,15 @@ type ErrorCallback = (e: unknown) => void;
 
 type Worker = {
   gameManager: GameManager;
+  recordManager: RecordManager;
 } & WorkerStats;
 
 export class ParallelGameManager {
   private settings = defaultGameSettings();
   private _workers: Worker[] = [];
   private runningWorkers = 0;
+  // 終了したワーカーの、完了していないバックアップ
+  private pendingBackups = new Set<Promise<void>>();
   private pairIndexToFirstResult = new Map<number, GameResult>();
   private pentanomial = {
     loseLose: 0,
@@ -118,6 +121,7 @@ export class ParallelGameManager {
       const gameManager = new GameManager(recordManager, blackClock, whiteClock);
       const worker: Worker = {
         gameManager: gameManager,
+        recordManager: recordManager,
         gameCount: 0,
       };
       this._workers.push(worker);
@@ -162,10 +166,7 @@ export class ParallelGameManager {
           this.trackPairResult(summary.pairIndex, summary.result);
         })
         .on("closed", () => {
-          // 最後の対局の棋譜は次の棋譜に切り替わらないため、保存されていなければここでバックアップする。
-          if (recordManager.record.moves.length > 1) {
-            recordManager.saveBackup().catch((e) => this.onError(e));
-          }
+          this.backupLastGame(recordManager);
           onClosed();
         })
         .on("error", (e) => {
@@ -196,6 +197,29 @@ export class ParallelGameManager {
     for (const worker of this._workers) {
       worker.gameManager.stop();
     }
+  }
+
+  /**
+   * 終了した対局のバックアップの完了を待ちます。対局中の棋譜は対象に含みません。
+   */
+  async waitForBackups(): Promise<void> {
+    await Promise.all([
+      ...this.pendingBackups,
+      ...this._workers.map((worker) => worker.recordManager.waitForBackgroundBackup()),
+    ]);
+  }
+
+  private backupLastGame(recordManager: RecordManager): void {
+    // 最後の対局の棋譜は次の棋譜に切り替わらないため、保存されていなければここでバックアップする。
+    // 次の対局の開始に失敗して指し手がない場合は、前の対局のバックアップだけを待つ。
+    const backup = (
+      recordManager.record.moves.length > 1
+        ? recordManager.saveBackup()
+        : recordManager.waitForBackgroundBackup()
+    )
+      .catch((e) => this.onError(e))
+      .finally(() => this.pendingBackups.delete(backup));
+    this.pendingBackups.add(backup);
   }
 
   private get results(): GameResults {

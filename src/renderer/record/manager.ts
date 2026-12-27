@@ -131,6 +131,10 @@ export type UpdateBookmarkHandler = () => void;
 export type UpdateCustomDataHandler = () => void;
 export type BackupHandler = () => BackupOptions | null | void;
 
+// ファイルパスごとの、最後に始めた書き込みの完了を待つ Promise
+// 並列対局のように複数の RecordManager が同じファイルへ書き込む場合があるため、全体で共有する。
+const writes = new Map<string, Promise<void>>();
+
 export class RecordManager {
   private _recordFilePath?: string;
   private _unsaved = false;
@@ -140,8 +144,6 @@ export class RecordManager {
   private documentID = 0;
   // 書き込み中の棋譜の revision と、書き込みの完了を待つ Promise
   private saving?: { revision: number; promise: Promise<void> };
-  // ファイルパスごとの、最後に始めた書き込みの完了を待つ Promise
-  private writes = new Map<string, Promise<void>>();
   // 保存を開始した順の番号と、recordFilePath に反映した保存の番号
   private lastSaveID = 0;
   private appliedSaveID = 0;
@@ -222,8 +224,15 @@ export class RecordManager {
     try {
       await this.backupCurrentRecord();
     } finally {
-      await this.backgroundBackup;
+      await this.waitForBackgroundBackup();
     }
+  }
+
+  /**
+   * 既に切り替えた棋譜のバックアップの完了を待ちます。バックアップに失敗しても reject しません。
+   */
+  waitForBackgroundBackup(): Promise<void> {
+    return this.backgroundBackup;
   }
 
   private async backupCurrentRecord(): Promise<void> {
@@ -450,12 +459,12 @@ export class RecordManager {
     const revision = this.revision;
     const documentID = this.documentID;
     const saveID = ++this.lastSaveID;
-    const previous = this.writes.get(path);
+    const previous = writes.get(path);
     let isNewPath = path !== this._recordFilePath;
     const promise = previous
       ? previous.catch(() => {}).then(() => write(result.data))
       : write(result.data);
-    this.writes.set(path, promise);
+    writes.set(path, promise);
     this.saving = { revision, promise };
     try {
       await promise;
@@ -463,8 +472,8 @@ export class RecordManager {
       if (this.saving?.promise === promise) {
         this.saving = undefined;
       }
-      if (this.writes.get(path) === promise) {
-        this.writes.delete(path);
+      if (writes.get(path) === promise) {
+        writes.delete(path);
       }
     }
     if (documentID === this.documentID) {

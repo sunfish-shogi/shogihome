@@ -1,3 +1,4 @@
+import { ParallelGameManager } from "@/renderer/game/parallel.js";
 import api, { API } from "@/renderer/ipc/api.js";
 import { exportKI2, ImmutablePosition, InitialPositionSFEN, Move, Position } from "tsshogi";
 import { createStore } from "@/renderer/store/index.js";
@@ -1068,6 +1069,30 @@ describe("store/index", () => {
     expect(mockAPI.addRecordFileHistory).not.toBeCalled();
     await store.onMainWindowClose();
     expect(mockAPI.saveRecordFileBackup).toBeCalledTimes(1);
+  });
+
+  it("onMainWindowClose/waitForParallelGameBackups", async () => {
+    let resolveBackup: () => void = () => {};
+    const waitForBackups = vi
+      .spyOn(ParallelGameManager.prototype, "waitForBackups")
+      .mockReturnValue(new Promise<void>((resolve) => (resolveBackup = resolve)));
+    try {
+      const store = createStore();
+      store.pasteRecord(sampleKIF);
+      // メインの棋譜のバックアップに失敗しても待つ。
+      mockAPI.saveRecordFileBackup.mockRejectedValueOnce(new Error("backup failed"));
+      const onClosed = vi.fn();
+      const closing = store.onMainWindowClose().catch(onClosed);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(waitForBackups).toBeCalledTimes(1);
+      expect(onClosed).not.toBeCalled();
+      resolveBackup();
+      await closing;
+      expect(onClosed).toBeCalledTimes(1);
+      expect(useBusyState().isBusy).toBeFalsy();
+    } finally {
+      waitForBackups.mockRestore();
+    }
   });
 
   it("saveRecord/invalidState", () => {

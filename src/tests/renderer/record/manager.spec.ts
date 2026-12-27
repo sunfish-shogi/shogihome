@@ -801,6 +801,25 @@ describe("record/manager", () => {
       expect(addHistory).toBeCalledTimes(1);
     });
 
+    // 並列対局ではワーカーごとに RecordManager が異なる。
+    it("samePath/differentManagers", async () => {
+      const game1 = setup();
+      const game2 = new RecordManager();
+      append(game2, "2g2f");
+      const saving1 = game1.recordManager.saveRecordFile(path, {}, game1.write);
+      const write2 = vi.fn().mockResolvedValue(undefined);
+      const saving2 = game2.saveRecordFile(path, {}, write2);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(write2).not.toBeCalled();
+      // 別のファイルへの書き込みは待たせない。
+      const write3 = vi.fn().mockResolvedValue(undefined);
+      await game2.saveRecordFile("/path/to/another.kifu", {}, write3);
+      expect(write3).toBeCalledTimes(1);
+      game1.resolve();
+      await Promise.all([saving1, saving2]);
+      expect(write2).toBeCalledTimes(1);
+    });
+
     it("samePath/olderSaveFailed", async () => {
       const { recordManager, addHistory, write, reject } = setup();
       const autoSaving = recordManager.saveRecordFile(path, {}, write);

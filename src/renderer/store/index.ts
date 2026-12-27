@@ -1956,7 +1956,11 @@ class Store {
   async onMainWindowClose(): Promise<void> {
     useBusyState().retain();
     try {
-      await this.recordManager.saveBackup();
+      try {
+        await this.recordManager.saveBackup();
+      } finally {
+        await this.parallelGameManager.waitForBackups();
+      }
     } finally {
       useBusyState().release();
     }
