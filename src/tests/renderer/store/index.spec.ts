@@ -1,3 +1,4 @@
+import { ParallelGameManager } from "@/renderer/game/parallel.js";
 import api, { API } from "@/renderer/ipc/api.js";
 import { exportKI2, ImmutablePosition, InitialPositionSFEN, Move, Position } from "tsshogi";
 import { createStore } from "@/renderer/store/index.js";
@@ -1048,6 +1049,50 @@ describe("store/index", () => {
     const data = new TextDecoder().decode(mockAPI.saveRecord.mock.calls[0][1]);
     expect(data).toMatch(/^V2\.2/);
     expect(store.isRecordFileUnsaved).toBeFalsy();
+  });
+
+  it("saveRecord/failure", async () => {
+    mockAPI.showSaveRecordDialog.mockResolvedValue("/test/sample.csa");
+    mockAPI.saveRecord.mockRejectedValueOnce(new Error("EACCES"));
+    mockAPI.saveRecordFileBackup.mockResolvedValue();
+    const store = createStore();
+    store.pasteRecord(sampleKIF);
+    expect(store.isRecordFileUnsaved).toBeTruthy();
+    store.saveRecord();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(useBusyState().isBusy).toBeFalsy();
+    expect(useErrorStore().errors).toHaveLength(1);
+    expect(useErrorStore().errors[0].message).toContain("EACCES");
+    // 保存できなかった棋譜は未保存のまま残り、終了時にバックアップされる。
+    expect(store.isRecordFileUnsaved).toBeTruthy();
+    expect(store.recordFilePath).toBeUndefined();
+    expect(mockAPI.addRecordFileHistory).not.toBeCalled();
+    await store.onMainWindowClose();
+    expect(mockAPI.saveRecordFileBackup).toBeCalledTimes(1);
+  });
+
+  it("onMainWindowClose/waitForParallelGameBackups", async () => {
+    let resolveBackup: () => void = () => {};
+    const waitForBackups = vi
+      .spyOn(ParallelGameManager.prototype, "waitForBackups")
+      .mockReturnValue(new Promise<void>((resolve) => (resolveBackup = resolve)));
+    try {
+      const store = createStore();
+      store.pasteRecord(sampleKIF);
+      // メインの棋譜のバックアップに失敗しても待つ。
+      mockAPI.saveRecordFileBackup.mockRejectedValueOnce(new Error("backup failed"));
+      const onClosed = vi.fn();
+      const closing = store.onMainWindowClose().catch(onClosed);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(waitForBackups).toBeCalledTimes(1);
+      expect(onClosed).not.toBeCalled();
+      resolveBackup();
+      await closing;
+      expect(onClosed).toBeCalledTimes(1);
+      expect(useBusyState().isBusy).toBeFalsy();
+    } finally {
+      waitForBackups.mockRestore();
+    }
   });
 
   it("saveRecord/invalidState", () => {

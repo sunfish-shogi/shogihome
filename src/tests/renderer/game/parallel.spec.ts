@@ -256,6 +256,193 @@ describe("renderer/game/parallel", () => {
     );
   });
 
+  describe("ParallelGameManager/lastGameBackup", () => {
+    function play(opt: { failedToSave: boolean; failedToStart?: boolean }) {
+      mockAPI.saveRecordFileBackup.mockResolvedValue();
+      const mockPlayer01 = createMockPlayer({ "position startpos": { usi: "7g7f" } });
+      const mockPlayer02 = createMockPlayer({
+        "position startpos moves 7g7f": { usi: "resign" },
+      });
+      if (opt.failedToStart) {
+        mockPlayer01.readyNewGame.mockRejectedValue(new Error("engine not ready"));
+      }
+      const handlers = createMockHandlers();
+      handlers.onSaveRecord = (_, recordManager) => {
+        recordManager
+          .saveRecordFile("/game.kif", {}, () =>
+            opt.failedToSave ? Promise.reject(new Error("EACCES")) : Promise.resolve(),
+          )
+          .catch(() => {});
+      };
+      return invoke(
+        handlers,
+        { ...gameSettings10m30s, repeat: 1, parallelism: 1 },
+        createMockPlayerBuilder({ [playerURI01]: mockPlayer01, [playerURI02]: mockPlayer02 }),
+        () => {},
+      );
+    }
+
+    it("failedToSave", async () => {
+      await play({ failedToSave: true });
+      await vi.waitFor(() => expect(mockAPI.saveRecordFileBackup).toBeCalledTimes(1));
+      expect(mockAPI.saveRecordFileBackup.mock.calls[0][0]).toContain("７六歩");
+    });
+
+    // 終了を通知した後でも、保存の失敗を検出してバックアップするまで待てる。
+    it.each([1, 2])("waitForBackups/%dgames", async (repeat) => {
+      mockAPI.saveRecordFileBackup.mockResolvedValue();
+      const mockPlayer01 = createMockPlayer({ "position startpos": { usi: "7g7f" } });
+      const mockPlayer02 = createMockPlayer({
+        "position startpos moves 7g7f": { usi: "resign" },
+      });
+      // 2局目は開始に失敗する。
+      mockPlayer01.readyNewGame
+        .mockResolvedValueOnce()
+        .mockRejectedValueOnce(new Error("engine not ready"));
+      let rejectSave: (e: Error) => void = () => {};
+      const manager = new ParallelGameManager().on("saveRecord", (_, recordManager) => {
+        recordManager
+          .saveRecordFile(
+            `/games${repeat}.kif`,
+            {},
+            () => new Promise<void>((_, reject) => (rejectSave = reject)),
+          )
+          .catch(() => {});
+      });
+      const onClosed = vi.fn();
+      manager.on("closed", onClosed);
+      await manager.start(
+        { ...gameSettings10m30s, repeat, parallelism: 1, swapPlayers: false },
+        createMockPlayerBuilder({ [playerURI01]: mockPlayer01, [playerURI02]: mockPlayer02 }),
+      );
+      await vi.waitFor(() => expect(onClosed).toBeCalledTimes(1));
+      const onFinished = vi.fn();
+      const waiting = manager.waitForBackups().then(onFinished);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(onFinished).not.toBeCalled();
+      rejectSave(new Error("EACCES"));
+      await waiting;
+      expect(mockAPI.saveRecordFileBackup).toBeCalledTimes(1);
+      expect(mockAPI.saveRecordFileBackup.mock.calls[0][0]).toContain("７六歩");
+      await manager.waitForBackups();
+    });
+
+    // 対局中のワーカーについても、前の対局のバックアップを待つ。
+    it("waitForBackups/running", async () => {
+      mockAPI.saveRecordFileBackup.mockResolvedValue();
+      const mockPlayer01 = createMockPlayer({ "position startpos": { usi: "7g7f" } });
+      const mockPlayer02 = createMockPlayer({
+        "position startpos moves 7g7f": { usi: "resign" },
+      });
+      mockPlayer01.readyNewGame
+        .mockResolvedValueOnce()
+        .mockReturnValueOnce(new Promise<void>(() => {}));
+      let rejectSave: (e: Error) => void = () => {};
+      const manager = new ParallelGameManager().on("saveRecord", (_, recordManager) => {
+        recordManager
+          .saveRecordFile(
+            "/running.kif",
+            {},
+            () => new Promise<void>((_, reject) => (rejectSave = reject)),
+          )
+          .catch(() => {});
+      });
+      await manager.start(
+        { ...gameSettings10m30s, repeat: 2, parallelism: 1, swapPlayers: false },
+        createMockPlayerBuilder({ [playerURI01]: mockPlayer01, [playerURI02]: mockPlayer02 }),
+      );
+      await vi.waitFor(() => expect(mockPlayer01.readyNewGame).toBeCalledTimes(2));
+      const waiting = manager.waitForBackups();
+      rejectSave(new Error("EACCES"));
+      await waiting;
+      expect(mockAPI.saveRecordFileBackup).toBeCalledTimes(1);
+      expect(mockAPI.saveRecordFileBackup.mock.calls[0][0]).toContain("７六歩");
+    });
+
+    // エンジンの終了を待っている間も、終局した棋譜のバックアップを待つ。
+    it("waitForBackups/closingPlayers", async () => {
+      mockAPI.saveRecordFileBackup.mockResolvedValue();
+      const mockPlayer01 = createMockPlayer({ "position startpos": { usi: "7g7f" } });
+      const mockPlayer02 = createMockPlayer({
+        "position startpos moves 7g7f": { usi: "resign" },
+      });
+      let resolveClose: () => void = () => {};
+      mockPlayer01.close.mockReturnValue(new Promise<void>((resolve) => (resolveClose = resolve)));
+      let rejectSave: (e: Error) => void = () => {};
+      const onClosed = vi.fn();
+      const manager = new ParallelGameManager()
+        .on("saveRecord", (_, recordManager) => {
+          recordManager
+            .saveRecordFile(
+              "/closing.kif",
+              {},
+              () => new Promise<void>((_, reject) => (rejectSave = reject)),
+            )
+            .catch(() => {});
+        })
+        .on("closed", onClosed);
+      await manager.start(
+        { ...gameSettings10m30s, repeat: 1, parallelism: 1 },
+        createMockPlayerBuilder({ [playerURI01]: mockPlayer01, [playerURI02]: mockPlayer02 }),
+      );
+      await vi.waitFor(() => expect(mockPlayer01.close).toBeCalledTimes(1));
+      const onFinished = vi.fn();
+      const waiting = manager.waitForBackups().then(onFinished);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(onClosed).not.toBeCalled();
+      expect(onFinished).not.toBeCalled();
+      rejectSave(new Error("EACCES"));
+      await waiting;
+      expect(mockAPI.saveRecordFileBackup).toBeCalledTimes(1);
+      expect(mockAPI.saveRecordFileBackup.mock.calls[0][0]).toContain("７六歩");
+      // 終了した後に重ねてバックアップしない。
+      resolveClose();
+      await vi.waitFor(() => expect(onClosed).toBeCalledTimes(1));
+      await manager.waitForBackups();
+      expect(mockAPI.saveRecordFileBackup).toBeCalledTimes(1);
+    });
+
+    // 中断した時に読み込み済みの、次の対局の開始局面はバックアップしない。
+    it("interrupted/startPositionWithMoves", async () => {
+      mockAPI.saveRecordFileBackup.mockResolvedValue();
+      const mockPlayer01 = createMockPlayer({
+        "position startpos moves 2g2f 8c8d": { usi: "no-reply" },
+      });
+      const mockPlayer02 = createMockPlayer({});
+      const onClosed = vi.fn();
+      const manager = new ParallelGameManager().on("closed", onClosed);
+      await manager.start(
+        {
+          ...gameSettings10m30s,
+          startPosition: "sfen",
+          startPositionSFEN: "position startpos moves 2g2f 8c8d",
+          repeat: 2,
+          parallelism: 1,
+          enableAutoSave: false,
+        },
+        createMockPlayerBuilder({ [playerURI01]: mockPlayer01, [playerURI02]: mockPlayer02 }),
+      );
+      manager.stop();
+      await vi.waitFor(() => expect(onClosed).toBeCalledTimes(1));
+      await manager.waitForBackups();
+      const backups = mockAPI.saveRecordFileBackup.mock.calls.map(([kif]) => kif);
+      expect(backups).toHaveLength(1);
+      expect(backups[0]).toContain("中断");
+    });
+
+    it("saved", async () => {
+      await play({ failedToSave: false });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(mockAPI.saveRecordFileBackup).not.toBeCalled();
+    });
+
+    it("failedToStart", async () => {
+      await play({ failedToSave: false, failedToStart: true });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(mockAPI.saveRecordFileBackup).not.toBeCalled();
+    });
+  });
+
   it("ParallelGameManager/validation/parallelismLessThan1", async () => {
     const manager = new ParallelGameManager();
     const mockPlayerBuilder = createMockPlayerBuilder({});

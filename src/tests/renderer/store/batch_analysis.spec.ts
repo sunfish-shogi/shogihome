@@ -179,6 +179,29 @@ describe("store/batch_analysis", () => {
     expect(mockUSIPlayer.prototype.close).toBeCalledTimes(1);
   });
 
+  it("failed-to-save", async () => {
+    setupUSIPlayerMock();
+    mockAPI.listRecordFiles.mockResolvedValue(["/path/to/records/a.kifu"]);
+    mockAPI.openRecord.mockImplementation(async () => new TextEncoder().encode(sampleKIFU));
+    mockAPI.saveRecord.mockRejectedValueOnce(new Error("EACCES"));
+    const recordManager = new RecordManager();
+    // 解析によって棋譜が変更される。
+    mockUSIPlayer.prototype.readyNewGame.mockImplementation(async () => {
+      recordManager.updateComment("解析結果");
+    });
+    const onFinish = vi.fn();
+    const onError = vi.fn();
+    const manager = new BatchAnalysisManager(recordManager)
+      .on("finish", onFinish)
+      .on("error", onError);
+    await manager.start(batchAnalysisSettings, analysisSettings);
+    await vi.runAllTimersAsync();
+    expect(onError).toBeCalledTimes(1);
+    expect(onFinish).toBeCalledWith({ successTotal: 0, failedTotal: 1, skippedTotal: 0 });
+    // 解析結果を書き込めていないので、未保存のまま残る。
+    expect(recordManager.unsaved).toBeTruthy();
+  });
+
   it("stop-during-save", async () => {
     // 直前ファイルの保存中に stop() が呼ばれても、保存完了を待ってから結果を報告する。
     setupUSIPlayerMock();

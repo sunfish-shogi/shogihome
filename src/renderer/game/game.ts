@@ -52,6 +52,7 @@ type GameResultSummary = {
   result: GameResult;
 };
 type GameResultCallback = (summary: GameResultSummary) => void;
+type ClosingCallback = () => void;
 type ClosedCallback = (results: GameResults, specialMoveType: SpecialMoveType) => void;
 type FlipBoardCallback = (flip: boolean) => void;
 type PieceBeatCallback = () => void;
@@ -81,6 +82,9 @@ export class GameManager {
     /* noop */
   };
   private onGameResult: GameResultCallback = () => {
+    /* noop */
+  };
+  private onClosing: ClosingCallback = () => {
     /* noop */
   };
   private onClosed: ClosedCallback = () => {
@@ -114,6 +118,7 @@ export class GameManager {
   on(event: "saveRecord", handler: SaveRecordCallback): this;
   on(event: "gameNext", handler: GameNextCallback): this;
   on(event: "gameResult", handler: GameResultCallback): this;
+  on(event: "closing", handler: ClosingCallback): this;
   on(event: "closed", handler: ClosedCallback): this;
   on(event: "flipBoard", handler: FlipBoardCallback): this;
   on(event: "pieceBeat", handler: PieceBeatCallback): this;
@@ -131,6 +136,9 @@ export class GameManager {
         break;
       case "gameResult":
         this.onGameResult = handler as GameResultCallback;
+        break;
+      case "closing":
+        this.onClosing = handler as ClosingCallback;
         break;
       case "closed":
         this.onClosed = handler as ClosedCallback;
@@ -559,6 +567,8 @@ export class GameManager {
   }
 
   private close(specialMoveType: SpecialMoveType): void {
+    // プレイヤーの終了には時間がかかる場合があるため、その前に通知する。
+    this.onClosing();
     // プレイヤーを解放する。
     this.closePlayers()
       .catch((e) => {

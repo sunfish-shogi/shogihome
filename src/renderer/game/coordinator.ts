@@ -63,8 +63,8 @@ export async function buildGameCoordinator(params: {
       gameCount++;
       if (settings.startPosition === "current") {
         if (recordManager.record.current.ply !== currentPly) {
-          recordManager.changePly(currentPly);
-          recordManager.removeNextMove();
+          // 前の対局の棋譜を上書きしないよう、別の棋譜として扱う。
+          recordManager.restartFromPly(currentPly);
         }
       } else if (settings.startPosition === "list") {
         const error = recordManager.importRecord(startPositionList.next(), {

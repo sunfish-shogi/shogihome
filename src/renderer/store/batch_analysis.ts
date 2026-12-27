@@ -222,16 +222,16 @@ export class BatchAnalysisManager {
   private async saveCurrentFile(): Promise<void> {
     const path = this.files[this.index];
     const appSettings = useAppSettings();
-    const result = this.recordManager.exportRecordAsBuffer(path, {
-      returnCode: appSettings.returnCode,
-      csa: { v3: appSettings.useCSAV3 },
-      useUTF8ForKifAndKi2: appSettings.useUTF8ForKifAndKi2,
-      skipHistory: true,
-    });
-    if (result instanceof Error) {
-      throw result;
-    }
-    await api.saveRecord(path, result.data);
+    await this.recordManager.saveRecordFile(
+      path,
+      {
+        returnCode: appSettings.returnCode,
+        csa: { v3: appSettings.useCSAV3 },
+        useUTF8ForKifAndKi2: appSettings.useUTF8ForKifAndKi2,
+        skipHistory: true,
+      },
+      (data) => api.saveRecord(path, data),
+    );
   }
 
   private goNextFile(): void {
