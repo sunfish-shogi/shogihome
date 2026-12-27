@@ -195,15 +195,13 @@ describe("store/book", () => {
       await useAppSettings().updateAppSettings({
         flippedBook: true,
       });
-      mockAPI.searchBookEntry.mockResolvedValueOnce(null);
-      mockAPI.searchBookEntry.mockResolvedValueOnce({
-        moves: [{ usi: "7g7f" }],
-      });
+      mockAPI.searchBookEntry.mockImplementation(async (_, sfen) =>
+        sfen.includes(" w ") ? { moves: [{ usi: "7g7f" }] } : null,
+      );
       mockAPI.updateBookPositionComment.mockResolvedValue();
       const record = new Record();
       const store = new BookStore(record);
       await store.reloadBookMoves();
-      mockAPI.searchBookEntry.mockResolvedValue({ moves: [{ usi: "7g7f" }], comment: "new" });
       await store.updatePositionComment("new");
       // 反転局面の定跡を表示している場合はコメントも反転局面に対して書き込む。
       expect(mockAPI.updateBookPositionComment).toHaveBeenCalledWith(
@@ -318,12 +316,43 @@ describe("store/book", () => {
       const saving = store.updatePositionComment("new");
       await vi.waitFor(() => expect(searches).toHaveLength(3));
       searches[2].resolve(["3c3d"]);
+      await vi.waitFor(() => expect(searches).toHaveLength(4));
+      searches[3].resolve(["3c3d"]);
       await saving;
       expect(mockAPI.updateBookPositionComment).lastCalledWith(
         defaultBookSession,
         record.position.sfen,
         "new",
       );
+    });
+
+    // 検索が終わる前は、表示が前の局面のものなので編集を始めない。
+    it("isLoaded", async () => {
+      const { record, store, searches, first, second } = await setup();
+      expect(store.isLoaded).toBeFalsy();
+      searches[0].resolve(["2g2f"]);
+      await first;
+      expect(store.isLoaded).toBeFalsy();
+      searches[1].resolve(["3c3d"]);
+      await second;
+      expect(store.isLoaded).toBeTruthy();
+      record.append(record.position.createMoveByUSI("3c3d")!);
+      expect(store.isLoaded).toBeFalsy();
+      const third = store.reloadBookMoves();
+      // 検索中に保存しても、前の局面には書き込まない。
+      mockAPI.updateBookPositionComment.mockResolvedValue();
+      const saving = store.updatePositionComment("new");
+      searches[2].reject(new Error("failed"));
+      searches[3].resolve(["2g2f"]);
+      await third;
+      expect(store.isLoaded).toBeTruthy();
+      await vi.waitFor(() => expect(searches).toHaveLength(5));
+      searches[4].resolve(["2g2f"]);
+      await saving;
+      expect(mockAPI.updateBookPositionComment.mock.calls).toEqual([
+        [defaultBookSession, record.position.sfen, "new"],
+      ]);
+      useErrorStore().clear();
     });
 
     it("outdatedSearchFailed", async () => {

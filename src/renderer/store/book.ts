@@ -22,8 +22,8 @@ import { flippedSFEN, flippedUSIMove } from "@/common/helpers/sfen.js";
 export class BookStore {
   private _moves: BookMoveEx[] = [];
   private _positionProperties: BookPositionProperties = {};
-  // 実際に定跡を検索した SFEN (flippedBook が有効な場合は反転局面のことがある)
-  private _resolvedSfen?: string;
+  // 表示している内容に対応する局面の SFEN
+  private loadedSfen?: string;
   private _format: BookFormat = "yane2016";
   // 最後に始めた検索の番号
   private lastSearchID = 0;
@@ -52,16 +52,22 @@ export class BookStore {
     return this._format;
   }
 
+  // 表示している内容が現在の局面のものであれば true を返す。
+  // 局面を変えてから検索が終わるまでの間は false になる。
+  get isLoaded(): boolean {
+    return this.loadedSfen === this.record.position.sfen;
+  }
+
   async reloadBookMoves() {
     const searchID = ++this.lastSearchID;
+    const sfen = this.record.position.sfen;
     try {
-      const sfen = this.record.position.sfen;
-      const { entry, sfen: resolvedSfen } = await this.searchEntry(sfen);
+      const { entry } = await this.searchEntry(sfen);
       // 検索中に局面が変わった場合などに、前の検索結果で上書きしない。
       if (searchID !== this.lastSearchID) {
         return;
       }
-      this._resolvedSfen = resolvedSfen;
+      this.loadedSfen = sfen;
       this._positionProperties = entry
         ? {
             comment: entry.comment,
@@ -88,7 +94,7 @@ export class BookStore {
     } catch (e) {
       // 検索に失敗した場合 (処理の異常終了で定跡が閉じられた場合など) に古い内容が残らないよう表示を空にする
       if (searchID === this.lastSearchID) {
-        this._resolvedSfen = undefined;
+        this.loadedSfen = sfen;
         this._positionProperties = {};
         this._moves = [];
       }
@@ -298,10 +304,9 @@ export class BookStore {
   }
 
   async updatePositionComment(comment: string) {
-    const sfen = this._resolvedSfen ?? this.record.position.sfen;
     useBusyState().retain();
-    return api
-      .updateBookPositionComment(defaultBookSession, sfen, comment)
+    return this.resolveEditTarget(this.record.position.sfen)
+      .then(({ sfen }) => api.updateBookPositionComment(defaultBookSession, sfen, comment))
       .then(() => this.reloadBookMoves())
       .finally(() => {
         useBusyState().release();
