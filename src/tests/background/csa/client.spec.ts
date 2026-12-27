@@ -693,6 +693,33 @@ describe("background/csa/client", () => {
       assertDisconnected(context, 2);
     });
 
+    // ログアウトした後は、サーバーが接続を閉じなくても空行を送信しない。
+    it("v1.2.1/blankLinePing", () => {
+      const { client, socketHandlers } = start(v121Settings);
+      socketHandlers.onConnect();
+      socketHandlers.onRead("LOGIN:TestPlayer OK");
+      vi.advanceTimersByTime(40e3);
+      expect(mockSocket.prototype.write.mock.calls.map(([line]) => line).slice(1)).toEqual([""]);
+      client.logout();
+      vi.advanceTimersByTime(100e3);
+      socketHandlers.onRead("");
+      vi.advanceTimersByTime(100e3);
+      socketHandlers.onRead("LOGOUT:completed");
+      vi.advanceTimersByTime(100e3);
+      expect(mockSocket.prototype.write).toBeCalledTimes(3);
+      expect(mockSocket.prototype.write).lastCalledWith("LOGOUT");
+    });
+
+    // こちらから LOGOUT を送信していない場合も同じ。
+    it("v1.2.1/blankLinePing/logoutByServer", () => {
+      const { socketHandlers } = start(v121Settings);
+      socketHandlers.onConnect();
+      socketHandlers.onRead("LOGIN:TestPlayer OK");
+      socketHandlers.onRead("LOGOUT:completed");
+      vi.advanceTimersByTime(100e3);
+      expect(mockSocket.prototype.write).toBeCalledTimes(1);
+    });
+
     it("v1.2.1/gameSummaryAfterLogout", () => {
       const { client, handlers, socketHandlers } = start(v121Settings);
       socketHandlers.onConnect();

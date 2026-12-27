@@ -200,6 +200,7 @@ export class Client {
         // Floodgate では LOGOUT コマンドを使用しない。
         if (this.settings.protocolVersion !== CSAProtocolVersion.V121_FLOODGATE) {
           this.send("LOGOUT");
+          this.clearBlankLinePing();
           this._state = State.WAITING_LOGOUT;
           return;
         }
@@ -365,8 +366,8 @@ export class Client {
   }
 
   private onRead(command: string): void {
-    // 切断を始めた後は送信できない。
-    if (this.state !== State.WAITING_CLOSE) {
+    // ログアウトや切断を始めた後は、接続を維持する必要がない。
+    if (this.state !== State.WAITING_LOGOUT && this.state !== State.WAITING_CLOSE) {
       this.setBlankLinePing();
     }
     this._lastReceived = newCommand(CommandType.RECEIVE, command);
@@ -436,6 +437,7 @@ export class Client {
 
   private onLogout(): void {
     this.logger.info("sid=%d: logout", this.sessionID);
+    this.clearBlankLinePing();
     this._state = State.WAITING_CLOSE;
   }
 
