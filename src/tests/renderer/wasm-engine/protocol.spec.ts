@@ -3,7 +3,6 @@ import {
   buildTimeOptions,
   parseBestMove,
   parseInfoCommand,
-  parseOptionCommand,
 } from "@/renderer/wasm-engine/protocol.js";
 import { Color } from "tsshogi";
 
@@ -32,32 +31,6 @@ describe("wasm-engine/protocol", () => {
       currmove: "2g2f",
     });
     expect(parseInfoCommand("string hello world")).toEqual({ string: "hello world" });
-  });
-
-  it("parseOptionCommand", () => {
-    expect(parseOptionCommand("name USI_Hash type spin default 32 min 1 max 1024", 100)).toEqual({
-      name: "USI_Hash",
-      type: "spin",
-      order: 100,
-      default: 32,
-      min: 1,
-      max: 1024,
-    });
-    expect(
-      parseOptionCommand("name Style type combo default static_rook var static_rook var random", 5),
-    ).toEqual({
-      name: "Style",
-      type: "combo",
-      order: 5,
-      default: "static_rook",
-      vars: ["static_rook", "random"],
-    });
-    expect(parseOptionCommand("name Clear type button", 1)).toEqual({
-      name: "Clear",
-      type: "button",
-      order: 1,
-    });
-    expect(parseOptionCommand("invalid", 1)).toBeUndefined();
   });
 
   it("parseBestMove", () => {

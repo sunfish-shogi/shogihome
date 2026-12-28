@@ -24,7 +24,7 @@ import {
   MANIFEST_FILE_NAME,
   parseEngineManifest,
 } from "@/common/wasm-engine/manifest.js";
-import { parseOptionCommand } from "@/renderer/wasm-engine/protocol.js";
+import { parseOptionCommand } from "@/common/game/usi_option.js";
 import { USIEngineOption } from "@/common/settings/usi.js";
 
 export function readManifest(engineDir: string): EngineManifest {

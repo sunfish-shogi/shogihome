@@ -4,6 +4,7 @@
 // renderer から background を参照できないため独立した実装になっている。
 // Web で不要な機能 (統計収集・prompt 連携) は持たない。
 // USI の汎用実装ではなく、あくまで WebAssembly エンジンを動かすためのものである。
+import { parseOptionCommand } from "@/common/game/usi_option.js";
 import { Command, CommandType, newCommand } from "@/common/advanced/command.js";
 import { USISessionState } from "@/common/advanced/monitor.js";
 import { GameResult } from "@/common/game/result.js";
@@ -22,12 +23,7 @@ import {
 } from "@/common/settings/usi.js";
 import * as uri from "@/common/uri.js";
 import { getNextColorFromUSI } from "tsshogi";
-import {
-  buildTimeOptions,
-  parseBestMove,
-  parseInfoCommand,
-  parseOptionCommand,
-} from "./protocol.js";
+import { buildTimeOptions, parseBestMove, parseInfoCommand } from "./protocol.js";
 import { EngineTransport, EngineTransportFactory } from "./transport.js";
 
 const DEFAULT_TIMEOUT_SECONDS = 10;

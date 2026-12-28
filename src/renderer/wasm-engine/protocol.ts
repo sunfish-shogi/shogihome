@@ -4,7 +4,6 @@
 // renderer から background を参照できないため、WebAssembly エンジンに必要な範囲だけを
 // ここに実装している。
 import { SCORE_MATE_INFINITE, USIInfoCommand } from "@/common/game/usi.js";
-import { USIEngineOption, USIEngineOptionType } from "@/common/settings/usi.js";
 import { TimeStates } from "@/common/game/time.js";
 import { Color } from "tsshogi";
 
@@ -88,44 +87,6 @@ export function parseInfoCommand(args: string): USIInfoCommand {
     }
   }
   return result;
-}
-
-// "option " より後ろの文字列を解析する。
-// NOTE: 名前に空白を含むオプションには対応しない。 (Electron 版も同じ制限を持つ)
-export function parseOptionCommand(args: string, order: number): USIEngineOption | undefined {
-  const s = args.split(" ");
-  if (s.length < 4 || s[0] !== "name" || s[2] !== "type") {
-    return;
-  }
-  const name = s[1];
-  const type = s[3] as USIEngineOptionType;
-  const option: USIEngineOption =
-    type === "combo" ? { name, type, order, vars: [] } : { name, type, order };
-  if (option.type !== "button") {
-    for (let i = 4; i + 1 < s.length; i = i + 2) {
-      switch (s[i]) {
-        case "default":
-          option.default = option.type === "spin" ? Number(s[i + 1]) : s[i + 1];
-          break;
-        case "min":
-          if (option.type === "spin") {
-            option.min = Number(s[i + 1]);
-          }
-          break;
-        case "max":
-          if (option.type === "spin") {
-            option.max = Number(s[i + 1]);
-          }
-          break;
-        case "var":
-          if (option.type === "combo") {
-            option.vars.push(s[i + 1]);
-          }
-          break;
-      }
-    }
-  }
-  return option;
 }
 
 export type BestMove = {

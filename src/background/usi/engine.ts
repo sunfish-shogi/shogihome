@@ -2,12 +2,12 @@ import {
   getUSIEngineOptionCurrentValue,
   USIEngineOption,
   USIEngineOptions,
-  USIEngineOptionType,
   USIHash,
   USIPonder,
 } from "@/common/settings/usi.js";
 import { Logger } from "@/background/log.js";
 import { SCORE_MATE_INFINITE, USIInfoCommand } from "@/common/game/usi.js";
+import { parseOptionCommand } from "@/common/game/usi_option.js";
 import { ChildProcess, EngineProcessHandle } from "./process.js";
 import { isWasmEnginePath, WasmEngineProcess } from "./wasm/process-electron.js";
 import {
@@ -723,39 +723,11 @@ export class EngineProcess implements USIEngineProcess {
   }
 
   private onOption(command: string): void {
-    const args = command.split(" ");
-    if (args.length < 4 || args[0] !== "name" || args[2] !== "type") {
+    const order = UserDefinedOptionOrderStart + Object.keys(this._engineOptions).length;
+    const option = parseOptionCommand(command, order);
+    if (!option) {
       this.logger.error("sid=%d: invalid option command", this.sessionID);
       return;
-    }
-    const name = args[1];
-    const type = args[3] as USIEngineOptionType;
-    const order = UserDefinedOptionOrderStart + Object.keys(this._engineOptions).length;
-    const option: USIEngineOption =
-      type === "combo" ? { name, type, order, vars: [] } : { name, type, order };
-    if (option.type !== "button") {
-      for (let i = 4; i + 1 < args.length; i = i + 2) {
-        switch (args[i]) {
-          case "default":
-            option.default = option.type === "spin" ? Number(args[i + 1]) : args[i + 1];
-            break;
-          case "min":
-            if (option.type === "spin") {
-              option.min = Number(args[i + 1]);
-            }
-            break;
-          case "max":
-            if (option.type === "spin") {
-              option.max = Number(args[i + 1]);
-            }
-            break;
-          case "var":
-            if (option.type === "combo") {
-              option.vars.push(args[i + 1]);
-            }
-            break;
-        }
-      }
     }
     this._engineOptions[option.name] = option;
   }

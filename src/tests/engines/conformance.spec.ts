@@ -8,7 +8,7 @@
 // SHOGIHOME_BUILD_PROFILE で渡せば、組み込むエンジンをここで検証できる。
 import fs from "node:fs";
 import path from "node:path";
-import { parseOptionCommand } from "@/renderer/wasm-engine/protocol.js";
+import { parseOptionCommand } from "@/common/game/usi_option.js";
 import { Position } from "tsshogi";
 import { enginePathOf, isBuiltinEnginePath } from "@/renderer/wasm-engine/catalog.js";
 import {
