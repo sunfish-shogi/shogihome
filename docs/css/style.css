@@ -88,7 +88,7 @@ section {
 }
 
 section.bg2 {
-  background: #e0e6e6;
+  background: #eef2f2;
 }
 
 section div {
@@ -115,12 +115,12 @@ section div {
 
 h2 {
   font-size: 2.2em;
-  margin: 2em 0 1em 0;
+  margin: 2.2em 0 1.5em 0;
 }
 
 h3 {
   font-size: 1.6em;
-  margin: 1.8em 0 1em 0;
+  margin: 2.2em 0 1.5em 0;
 }
 
 a {
@@ -191,7 +191,8 @@ img {
 .store-badge img {
   width: auto;
   height: 70;
-  margin: min(1vw, 0.5vh);
+  margin: 4px;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.3));
 }
 
 img.wide {
