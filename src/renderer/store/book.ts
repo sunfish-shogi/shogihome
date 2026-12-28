@@ -22,9 +22,11 @@ import { flippedSFEN, flippedUSIMove } from "@/common/helpers/sfen.js";
 export class BookStore {
   private _moves: BookMoveEx[] = [];
   private _positionProperties: BookPositionProperties = {};
-  // 実際に定跡を検索した SFEN (flippedBook が有効な場合は反転局面のことがある)
-  private _resolvedSfen?: string;
+  // 表示している内容に対応する局面の SFEN
+  private loadedSfen?: string;
   private _format: BookFormat = "yane2016";
+  // 最後に始めた検索の番号
+  private lastSearchID = 0;
   private _reactive: UnwrapNestedRefs<BookStore>;
 
   // 定跡ビューの表示状態
@@ -50,11 +52,22 @@ export class BookStore {
     return this._format;
   }
 
+  // 表示している内容が現在の局面のものであれば true を返す。
+  // 局面を変えてから検索が終わるまでの間は false になる。
+  get isLoaded(): boolean {
+    return this.loadedSfen === this.record.position.sfen;
+  }
+
   async reloadBookMoves() {
+    const searchID = ++this.lastSearchID;
+    const sfen = this.record.position.sfen;
     try {
-      const sfen = this.record.position.sfen;
-      const { entry, sfen: resolvedSfen } = await this.searchEntry(sfen);
-      this._resolvedSfen = resolvedSfen;
+      const { entry } = await this.searchEntry(sfen);
+      // 検索中に局面が変わった場合などに、前の検索結果で上書きしない。
+      if (searchID !== this.lastSearchID) {
+        return;
+      }
+      this.loadedSfen = sfen;
       this._positionProperties = entry
         ? {
             comment: entry.comment,
@@ -80,9 +93,11 @@ export class BookStore {
       });
     } catch (e) {
       // 検索に失敗した場合 (処理の異常終了で定跡が閉じられた場合など) に古い内容が残らないよう表示を空にする
-      this._resolvedSfen = undefined;
-      this._positionProperties = {};
-      this._moves = [];
+      if (searchID === this.lastSearchID) {
+        this.loadedSfen = sfen;
+        this._positionProperties = {};
+        this._moves = [];
+      }
       useErrorStore().add(e);
     }
   }
@@ -193,8 +208,14 @@ export class BookStore {
 
   async updateMove(sfen: string, move: BookMove) {
     useBusyState().retain();
-    return api
-      .updateBookMove(defaultBookSession, sfen, move)
+    return this.resolveEditTarget(sfen)
+      .then(({ sfen, toBookUSI }) =>
+        api.updateBookMove(defaultBookSession, sfen, {
+          ...move,
+          usi: toBookUSI(move.usi),
+          ...(move.usi2 && { usi2: toBookUSI(move.usi2) }),
+        }),
+      )
       .then(() => this.reloadBookMoves())
       .finally(() => {
         useBusyState().release();
@@ -203,8 +224,8 @@ export class BookStore {
 
   removeMove(sfen: string, usi: string) {
     useBusyState().retain();
-    api
-      .removeBookMove(defaultBookSession, sfen, usi)
+    this.resolveEditTarget(sfen)
+      .then(({ sfen, toBookUSI }) => api.removeBookMove(defaultBookSession, sfen, toBookUSI(usi)))
       .then(() => this.reloadBookMoves())
       .catch((e) => {
         useErrorStore().add(e);
@@ -216,8 +237,10 @@ export class BookStore {
 
   updateMoveOrder(sfen: string, usi: string, order: number) {
     useBusyState().retain();
-    api
-      .updateBookMoveOrder(defaultBookSession, sfen, usi, order)
+    this.resolveEditTarget(sfen)
+      .then(({ sfen, toBookUSI }) =>
+        api.updateBookMoveOrder(defaultBookSession, sfen, toBookUSI(usi), order),
+      )
       .then(() => this.reloadBookMoves())
       .catch((e) => {
         useErrorStore().add(e);
@@ -267,11 +290,23 @@ export class BookStore {
     };
   }
 
+  // 編集の対象とする局面と、指し手をその局面の表記に変換する関数を返す。
+  // 反転局面の定跡を表示している時に元の局面へ書き込むと、反転局面の定跡が表示されなくなるため、
+  // 表示と同じ条件で対象を決める。
+  private async resolveEditTarget(
+    sfen: string,
+  ): Promise<{ sfen: string; toBookUSI: (usi: string) => string }> {
+    const { sfen: resolvedSfen } = await this.searchEntry(sfen);
+    return {
+      sfen: resolvedSfen,
+      toBookUSI: resolvedSfen === sfen ? (usi) => usi : flippedUSIMove,
+    };
+  }
+
   async updatePositionComment(comment: string) {
-    const sfen = this._resolvedSfen ?? this.record.position.sfen;
     useBusyState().retain();
-    return api
-      .updateBookPositionComment(defaultBookSession, sfen, comment)
+    return this.resolveEditTarget(this.record.position.sfen)
+      .then(({ sfen }) => api.updateBookPositionComment(defaultBookSession, sfen, comment))
       .then(() => this.reloadBookMoves())
       .finally(() => {
         useBusyState().release();

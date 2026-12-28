@@ -3,6 +3,8 @@ import { defaultAppSettings } from "@/common/settings/app.js";
 import { BookStore } from "@/renderer/store/book.js";
 import { useAppSettings } from "@/renderer/store/settings.js";
 import { useErrorStore } from "@/renderer/store/error.js";
+import { useBusyState } from "@/renderer/store/busy.js";
+import { flippedSFEN } from "@/common/helpers/sfen.js";
 import { Record } from "tsshogi";
 import { Mocked } from "vitest";
 import { defaultBookSession } from "@/common/book";
@@ -193,15 +195,13 @@ describe("store/book", () => {
       await useAppSettings().updateAppSettings({
         flippedBook: true,
       });
-      mockAPI.searchBookEntry.mockResolvedValueOnce(null);
-      mockAPI.searchBookEntry.mockResolvedValueOnce({
-        moves: [{ usi: "7g7f" }],
-      });
+      mockAPI.searchBookEntry.mockImplementation(async (_, sfen) =>
+        sfen.includes(" w ") ? { moves: [{ usi: "7g7f" }] } : null,
+      );
       mockAPI.updateBookPositionComment.mockResolvedValue();
       const record = new Record();
       const store = new BookStore(record);
       await store.reloadBookMoves();
-      mockAPI.searchBookEntry.mockResolvedValue({ moves: [{ usi: "7g7f" }], comment: "new" });
       await store.updatePositionComment("new");
       // 反転局面の定跡を表示している場合はコメントも反転局面に対して書き込む。
       expect(mockAPI.updateBookPositionComment).toHaveBeenCalledWith(
@@ -209,6 +209,161 @@ describe("store/book", () => {
         expect.stringContaining(" w "),
         "new",
       );
+    });
+  });
+
+  // 反転局面の定跡を表示している場合は、編集も反転局面に対して行う。
+  describe("edit/flipped", () => {
+    const sfen = new Record().position.sfen;
+    const flipped = flippedSFEN(sfen);
+
+    // 局面ごとに登録した内容を返す。
+    function setup(entries: { [sfen: string]: string[] }) {
+      mockAPI.searchBookEntry.mockImplementation(async (_, sfen) =>
+        entries[sfen] ? { moves: entries[sfen].map((usi) => ({ usi })) } : null,
+      );
+      mockAPI.updateBookMove.mockResolvedValue();
+      mockAPI.removeBookMove.mockResolvedValue();
+      mockAPI.updateBookMoveOrder.mockResolvedValue();
+      return new BookStore(new Record());
+    }
+
+    it("flippedPosition", async () => {
+      const store = setup({ [flipped]: ["3c3d", "8c8d"] });
+      await store.reloadBookMoves();
+      expect(store.moves.map((move) => move.usi)).toEqual(["7g7f", "2g2f"]);
+      const move = { usi: "7g7f", usi2: "3c3d", score: 10, comment: "foo" };
+      await store.updateMove(sfen, move);
+      expect(mockAPI.updateBookMove.mock.calls).toEqual([
+        [defaultBookSession, flipped, { usi: "3c3d", usi2: "7g7f", score: 10, comment: "foo" }],
+      ]);
+      expect(move.usi).toBe("7g7f");
+      store.removeMove(sfen, "7g7f");
+      await vi.waitFor(() =>
+        expect(mockAPI.removeBookMove.mock.calls).toEqual([[defaultBookSession, flipped, "3c3d"]]),
+      );
+      store.updateMoveOrder(sfen, "2g2f", 0);
+      await vi.waitFor(() =>
+        expect(mockAPI.updateBookMoveOrder.mock.calls).toEqual([
+          [defaultBookSession, flipped, "8c8d", 0],
+        ]),
+      );
+    });
+
+    it.each([
+      ["currentPositionHasMoves", true, { [sfen]: ["7g7f"], [flipped]: ["8c8d"] }],
+      ["noMoves", true, {}],
+      ["disabled", false, { [flipped]: ["3c3d"] }],
+    ])("currentPosition/%s", async (_, flippedBook, entries) => {
+      await useAppSettings().updateAppSettings({ flippedBook });
+      const store = setup(entries as { [sfen: string]: string[] });
+      await store.updateMove(sfen, { usi: "7g7f" });
+      store.removeMove(sfen, "7g7f");
+      store.updateMoveOrder(sfen, "7g7f", 0);
+      await vi.waitFor(() => expect(mockAPI.updateBookMoveOrder).toBeCalledTimes(1));
+      await vi.waitFor(() => expect(mockAPI.removeBookMove).toBeCalledTimes(1));
+      expect(mockAPI.updateBookMove).lastCalledWith(defaultBookSession, sfen, { usi: "7g7f" });
+      expect(mockAPI.removeBookMove).lastCalledWith(defaultBookSession, sfen, "7g7f");
+      expect(mockAPI.updateBookMoveOrder).lastCalledWith(defaultBookSession, sfen, "7g7f", 0);
+    });
+
+    it("failedToSearch", async () => {
+      const store = setup({});
+      mockAPI.searchBookEntry.mockRejectedValue(new Error("closed"));
+      await expect(store.updateMove(sfen, { usi: "7g7f" })).rejects.toThrow("closed");
+      expect(mockAPI.updateBookMove).not.toBeCalled();
+      store.removeMove(sfen, "7g7f");
+      await vi.waitFor(() => expect(useErrorStore().hasError).toBeTruthy());
+      expect(mockAPI.removeBookMove).not.toBeCalled();
+      expect(useBusyState().isBusy).toBeFalsy();
+      useErrorStore().clear();
+    });
+  });
+
+  // 検索の途中で局面が変わった場合は、前の局面の検索結果を反映しない。
+  describe("reloadBookMoves/outdated", () => {
+    async function setup() {
+      await useAppSettings().updateAppSettings({ flippedBook: false });
+      const record = new Record();
+      const store = new BookStore(record);
+      const searches: { resolve: (moves: string[]) => void; reject: (e: Error) => void }[] = [];
+      mockAPI.searchBookEntry.mockImplementation(
+        () =>
+          new Promise((resolve, reject) => {
+            searches.push({
+              resolve: (moves) =>
+                resolve({ moves: moves.map((usi) => ({ usi })), comment: moves[0] }),
+              reject,
+            });
+          }),
+      );
+      const first = store.reloadBookMoves();
+      record.append(record.position.createMoveByUSI("7g7f")!);
+      const second = store.reloadBookMoves();
+      return { record, store, searches, first, second };
+    }
+
+    it("reversedOrder", async () => {
+      const { record, store, searches, first, second } = await setup();
+      searches[1].resolve(["3c3d"]);
+      await second;
+      searches[0].resolve(["2g2f"]);
+      await first;
+      expect(store.moves.map((move) => move.usi)).toEqual(["3c3d"]);
+      expect(store.positionProperties.comment).toBe("3c3d");
+      // コメントも表示中の局面に書き込む。
+      mockAPI.updateBookPositionComment.mockResolvedValue();
+      const saving = store.updatePositionComment("new");
+      await vi.waitFor(() => expect(searches).toHaveLength(3));
+      searches[2].resolve(["3c3d"]);
+      await vi.waitFor(() => expect(searches).toHaveLength(4));
+      searches[3].resolve(["3c3d"]);
+      await saving;
+      expect(mockAPI.updateBookPositionComment).lastCalledWith(
+        defaultBookSession,
+        record.position.sfen,
+        "new",
+      );
+    });
+
+    // 検索が終わる前は、表示が前の局面のものなので編集を始めない。
+    it("isLoaded", async () => {
+      const { record, store, searches, first, second } = await setup();
+      expect(store.isLoaded).toBeFalsy();
+      searches[0].resolve(["2g2f"]);
+      await first;
+      expect(store.isLoaded).toBeFalsy();
+      searches[1].resolve(["3c3d"]);
+      await second;
+      expect(store.isLoaded).toBeTruthy();
+      record.append(record.position.createMoveByUSI("3c3d")!);
+      expect(store.isLoaded).toBeFalsy();
+      const third = store.reloadBookMoves();
+      // 検索中に保存しても、前の局面には書き込まない。
+      mockAPI.updateBookPositionComment.mockResolvedValue();
+      const saving = store.updatePositionComment("new");
+      searches[2].reject(new Error("failed"));
+      searches[3].resolve(["2g2f"]);
+      await third;
+      expect(store.isLoaded).toBeTruthy();
+      await vi.waitFor(() => expect(searches).toHaveLength(5));
+      searches[4].resolve(["2g2f"]);
+      await saving;
+      expect(mockAPI.updateBookPositionComment.mock.calls).toEqual([
+        [defaultBookSession, record.position.sfen, "new"],
+      ]);
+      useErrorStore().clear();
+    });
+
+    it("outdatedSearchFailed", async () => {
+      const { store, searches, first, second } = await setup();
+      searches[1].resolve(["3c3d"]);
+      await second;
+      searches[0].reject(new Error("failed"));
+      await first;
+      expect(store.moves.map((move) => move.usi)).toEqual(["3c3d"]);
+      expect(useErrorStore().hasError).toBeTruthy();
+      useErrorStore().clear();
     });
   });
 });

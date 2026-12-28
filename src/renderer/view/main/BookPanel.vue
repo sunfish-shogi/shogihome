@@ -138,7 +138,11 @@ watch(
   },
 );
 
+// 局面を変えた直後は前の局面の内容が表示されているため、編集の操作を受け付けない。
 const startEditComment = () => {
+  if (!bookStore.isLoaded) {
+    return;
+  }
   commentDraft.value = positionComment.value;
   isCommentEditing.value = true;
 };
@@ -191,6 +195,9 @@ const playBookMove = (move: Move) => {
 };
 
 const editBookMove = (move: Move) => {
+  if (!bookStore.isLoaded) {
+    return;
+  }
   const target = bookStore.moves.find((bm) => bm.usi === move.usi);
   if (!target) {
     return;
@@ -203,6 +210,9 @@ const editBookMove = (move: Move) => {
 };
 
 const removeBookMove = (move: Move) => {
+  if (!bookStore.isLoaded) {
+    return;
+  }
   const sfen = store.record.position.sfen;
   const name = formatMove(store.record.position, move);
   useConfirmationStore().show({
@@ -214,6 +224,9 @@ const removeBookMove = (move: Move) => {
 };
 
 const updateBookMoveOrder = (move: Move, order: number) => {
+  if (!bookStore.isLoaded) {
+    return;
+  }
   bookStore.updateMoveOrder(store.record.position.sfen, move.usi, order);
 };
 
