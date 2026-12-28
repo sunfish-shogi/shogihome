@@ -704,6 +704,7 @@ function specialMoveToPlayerGameResult(
       return currentColor == playerColor ? GameResult.LOSE : GameResult.WIN;
     case SpecialMoveType.IMPASS:
     case SpecialMoveType.REPETITION_DRAW:
+    case SpecialMoveType.DRAW:
       return GameResult.DRAW;
   }
   return null;

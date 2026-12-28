@@ -557,6 +557,51 @@ describe("game/game", () => {
     );
   });
 
+  it("GameManager/declaration/black/draw", () => {
+    // 24点法で 24 点以上 31 点未満の場合は引き分けになる。
+    // https://denryu-sen.jp/denryusen/dr4_production/dist/#/dr4prd+buoy_blackbid300_dr4b-9-top_4_burningbridges_honeywaffle-600-2F+burningbridges+honeywaffle+20231203185029/358
+    const sfen = "1Rn1S+S2+B/2S1GGppK/4pG2L/5G2+B/9/5n3/1+p+l6/+lk7/9 b RS2NL2P12p 1";
+    const mockBlackPlayer = createMockPlayer({
+      [`position sfen ${sfen}`]: { usi: "4d5c" },
+      [`position sfen ${sfen} moves 4d5c 2b2c`]: { usi: "win" },
+    });
+    const mockWhitePlayer = createMockPlayer({
+      [`position sfen ${sfen} moves 4d5c`]: { usi: "2b2c" },
+    });
+    const mockPlayerBuilder = createMockPlayerBuilder({
+      [playerURI01]: mockBlackPlayer,
+      [playerURI02]: mockWhitePlayer,
+    });
+    const mockHandlers = createMockHandlers();
+    const recordManager = new RecordManager();
+    recordManager.resetBySFEN(sfen);
+
+    return invoke(
+      recordManager,
+      mockHandlers,
+      {
+        ...gameSettings10m30s,
+        startPosition: "current",
+        jishogiRule: JishogiRule.GENERAL24,
+      },
+      mockPlayerBuilder,
+      (gameResults, specialMoveType) => {
+        expect(gameResults).toStrictEqual({
+          player1: { name: "USI Engine 01", win: 0, winBlack: 0, winWhite: 0 },
+          player2: { name: "USI Engine 02", win: 0, winBlack: 0, winWhite: 0 },
+          draw: 1,
+          invalid: 0,
+          total: 1,
+        });
+        expect(specialMoveType).toBe(SpecialMoveType.DRAW);
+        expect(mockBlackPlayer.gameover.mock.calls).toEqual([["draw"]]);
+        expect(mockWhitePlayer.gameover.mock.calls).toEqual([["draw"]]);
+        expect(recordManager.record.usi).toBe(`position sfen ${sfen} moves 4d5c 2b2c`);
+        expect(mockHandlers.onError).not.toBeCalled();
+      },
+    );
+  });
+
   it("GameManager/declaration/black/rejected", () => {
     // https://denryu-sen.jp/denryusen/dr4_production/dist/#/dr4prd+buoy_blackbid300_dr4b-9-top_4_burningbridges_honeywaffle-600-2F+burningbridges+honeywaffle+20231203185029/356
     const sfen = "1Rn1S+S1p+B/4GGp1K/4pG2L/5G2+B/9/5n3/1+p+l6/+lk7/9 b R2S2NL11P3p 1";
