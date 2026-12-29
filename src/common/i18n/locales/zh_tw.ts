@@ -768,8 +768,8 @@ export const zh_tw: Texts = {
   earlyPonderFeatureSendsPonderhitCommandWithYaneuraOusNonStandardOptions:
     "早期 Ponder 機能將會發送やねうら王自行定義之 ponderhit 指令。",
   yaneuraOuNonStandardSpecForEarlyPonderWasRemovedIn2026:
-    "早期Ponderに必要なやねうら王の独自仕様は2026年に削除されました。サポートされないバージョンを使用すると予期しない動作をする可能性があります。", // TODO: Translate
-  earlyPonderIsEnabled: "早期Ponderが有効です。", // TODO: Translate
+    "預先Ponder所需的やねうら王自行定義之規格已於2026年移除。若使用不支援的版本，可能會發生無法預期的行為。",
+  earlyPonderIsEnabled: "已啟用預先Ponder。",
   someLogsDisabled: "部份 log 已被無效化。",
   logsRecommendedForCSAProtocol: "若使用CSA協定對局，建議輸出各項紀錄。",
   blankLinePingRecommendedToPreventTimeout: "為防止連線逾時，建議啟用空行Ping。",
