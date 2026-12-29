@@ -140,6 +140,31 @@ describe("game/clock", () => {
     expect(settings.onTimeout).toBeCalledTimes(1);
   });
 
+  it("stop/betweenTicks", () => {
+    const clock = new Clock();
+    clock.setup({ timeMs: 10 * 1e3, byoyomi: 0, increment: 5 });
+    clock.start();
+    vi.advanceTimersByTime(1234);
+    clock.stop();
+    expect(clock.elapsedMs).toBe(1234);
+    expect(clock.timeMs).toBe(10 * 1e3 - 1234 + 5 * 1e3);
+    // 停止した後の時間は含めない。
+    vi.advanceTimersByTime(1000);
+    clock.pause();
+    expect(clock.elapsedMs).toBe(1234);
+  });
+
+  it("pause/betweenTicks", () => {
+    const clock = new Clock();
+    clock.setup({ timeMs: 1 * 1e3, byoyomi: 30, increment: 0 });
+    clock.start();
+    vi.advanceTimersByTime(2050);
+    clock.pause();
+    expect(clock.elapsedMs).toBe(2050);
+    expect(clock.timeMs).toBe(0);
+    expect(clock.byoyomi).toBe(29);
+  });
+
   it("increment", () => {
     const settings = {
       timeMs: 300 * 1e3,

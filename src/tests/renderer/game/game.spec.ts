@@ -456,6 +456,64 @@ describe("game/game", () => {
     );
   });
 
+  describe("elapsedTime", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const cases = [
+      { name: "maxMoves", maxMoves: 4, lastElapsedMs: 0, type: SpecialMoveType.IMPASS },
+      { name: "resign", maxMoves: 1000, lastElapsedMs: 1234, type: SpecialMoveType.RESIGN },
+    ];
+    for (const { name, maxMoves, lastElapsedMs, type } of cases) {
+      it(name, () => {
+        const blackPlayer = createMockPlayer({
+          "position startpos": { usi: "7g7f" },
+          "position startpos moves 7g7f 3c3d": { usi: "2g2f" },
+          "position startpos moves 7g7f 3c3d 2g2f 8c8d": { usi: "resign" },
+        });
+        const whitePlayer = createMockPlayer({
+          "position startpos moves 7g7f": { usi: "3c3d" },
+          "position startpos moves 7g7f 3c3d 2g2f": { usi: "8c8d" },
+        });
+        for (const player of [blackPlayer, whitePlayer]) {
+          // 1 手に 1234 ミリ秒を使う。
+          const startSearch = player.startSearch;
+          player.startSearch = vi.fn((...args: Parameters<typeof startSearch>) => {
+            vi.setSystemTime(Date.now() + 1234);
+            return startSearch(...args);
+          });
+          // 終局の通知にかかった時間は消費時間に含めない。
+          player.gameover = vi.fn(async () => {
+            vi.setSystemTime(Date.now() + 5000);
+          });
+        }
+        const recordManager = new RecordManager();
+        return invoke(
+          recordManager,
+          createMockHandlers(),
+          { ...gameSettings10m30s, maxMoves },
+          createMockPlayerBuilder({ [playerURI01]: blackPlayer, [playerURI02]: whitePlayer }),
+          (_, specialMoveType) => {
+            expect(specialMoveType).toBe(type);
+            expect(recordManager.record.moves.map((node) => node.elapsedMs)).toEqual([
+              0,
+              1234,
+              1234,
+              1234,
+              1234,
+              lastElapsedMs,
+            ]);
+          },
+        );
+      });
+    }
+  });
+
   it("GameManager/maxMoves/extending", () => {
     // 4手で maxMoves に到達するが王手がかかっているため延長する。
     const mockBlackPlayer = createMockPlayer({

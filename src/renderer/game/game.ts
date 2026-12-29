@@ -374,13 +374,17 @@ export class GameManager {
       return;
     }
     // 手番側の時計をストップする。
-    this.getActiveClock().stop();
+    const clock = this.getActiveClock();
+    clock.stop();
     // 指し手を追加して局面を進める。
     this.recordManager.appendMove({
       move,
       moveOption: { ignoreValidation: true },
-      elapsedMs: this.getActiveClock().elapsedMs,
+      elapsedMs: clock.elapsedMs,
     });
+    // 千日手や最大手数などで次の手番の時計を動かさずに終局した場合に、
+    // 前回の消費時間が終局の記録に残らないようにする。
+    clock.resetElapsedTime();
     // 評価値を記録する。
     if (info) {
       this.updateSearchInfo(SearchInfoSenderType.PLAYER, info);
@@ -510,6 +514,9 @@ export class GameManager {
       return;
     }
     this.state = GameState.BUSY;
+    // インクリメントせずに時計を停止する。
+    // プレイヤーへの通知にかかる時間を消費時間に含めないように、先に止める。
+    this.getActiveClock().pause();
     const color = this.recordManager.record.position.color;
     Promise.resolve()
       .then(() => {
@@ -517,8 +524,6 @@ export class GameManager {
         return this.sendGameResult(color, specialMoveType);
       })
       .then(() => {
-        // インクリメントせずに時計を停止する。
-        this.getActiveClock().pause();
         // 終局理由を棋譜に記録する。
         this.recordManager.appendMove({
           move: specialMoveType,
