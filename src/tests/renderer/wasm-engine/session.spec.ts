@@ -298,6 +298,30 @@ describe("wasm-engine/session", () => {
     expect(env.transport.sent).toEqual(["stop", "position startpos moves 7g7f", "go infinite"]);
   });
 
+  it("goInfinite/stopWhileSwitchingPosition", async () => {
+    const env = setup();
+    const sessionID = await launchReady(env);
+    env.manager.goInfinite(sessionID, "position startpos");
+    env.transport.sent.length = 0;
+    env.manager.goInfinite(sessionID, "position startpos moves 7g7f");
+    env.manager.stop(sessionID);
+    env.transport.receive("bestmove 2g2f");
+    expect(env.transport.sent).toEqual(["stop"]);
+  });
+
+  // 対局中の go を取り消すと指し手が返らなくなるため、予約を残す。
+  it("go/stopWhileWaitingForPonderBestMove", async () => {
+    const env = setup();
+    const sessionID = await launchReady(env);
+    env.manager.goPonder(sessionID, "position startpos moves 7g7f 3c3d", timeStates);
+    env.transport.sent.length = 0;
+    env.manager.go(sessionID, "position startpos moves 7g7f 8c8d", timeStates);
+    env.manager.stop(sessionID);
+    env.transport.receive("bestmove 2g2f");
+    expect(env.transport.sent.slice(0, 2)).toEqual(["stop", "position startpos moves 7g7f 8c8d"]);
+    expect(env.transport.sent).toHaveLength(3);
+  });
+
   // 検討中の MultiPV 変更。 setoption -> stop -> go の順で呼ばれるが、
   // 思考中の setoption は不正なので bestmove を待ってから送る (Electron 版と同じ)。
   it("setOption/whileThinking", async () => {

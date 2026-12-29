@@ -242,6 +242,81 @@ describe("usi", () => {
     await player.close();
   });
 
+  describe("startResearch/book", () => {
+    const usi1 = "position startpos moves 7g7f";
+    const usi2 = "position startpos moves 7g7f 3c3d";
+    const record1 = Record.newByUSI(usi1) as Record;
+    const record2 = Record.newByUSI(usi2) as Record;
+    const bookMoves = [{ usi: "2g2f", comment: "" }];
+
+    async function launch() {
+      mockAPI.usiLaunch.mockResolvedValueOnce(100);
+      mockAPI.openBookAsNewSession.mockResolvedValueOnce(123);
+      const player = new USIPlayer(
+        {
+          ...testUSIEngine,
+          extraBook: { enabled: true, filePath: "/path/to/book", onTheFly: false },
+        },
+        { timeoutSeconds: 10 },
+      );
+      await player.launch();
+      await player.readyNewGame();
+      return player;
+    }
+
+    function searchBookLater() {
+      let resolveBook: (bookMoves: BookMove[]) => void = () => {};
+      mockAPI.searchBookMoves.mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveBook = resolve;
+        }),
+      );
+      return (bookMoves: BookMove[]) => resolveBook(bookMoves);
+    }
+
+    it("stopOnBookHit", async () => {
+      const player = await launch();
+      mockAPI.searchBookMoves.mockResolvedValueOnce([]);
+      await player.startResearch(record1.position, usi1);
+      expect(mockAPI.usiGoInfinite).toBeCalledTimes(1);
+      expect(mockAPI.usiStop).not.toBeCalled();
+      // 定跡にある局面へ移ったら、前の局面の探索を止める。
+      mockAPI.searchBookMoves.mockResolvedValueOnce(bookMoves);
+      await player.startResearch(record2.position, usi2);
+      expect(mockAPI.usiGoInfinite).toBeCalledTimes(1);
+      expect(mockAPI.usiStop).toBeCalledTimes(1);
+      await player.close();
+    });
+
+    it("stopWhileSearchingBook", async () => {
+      const player = await launch();
+      const resolveBook = searchBookLater();
+      const research = player.startResearch(record1.position, usi1);
+      await player.stop();
+      resolveBook([]);
+      await research;
+      expect(mockAPI.usiGoInfinite).not.toBeCalled();
+      await player.close();
+    });
+
+    for (const moves of [[], bookMoves]) {
+      it(`switchPositionWhileSearchingBook/${moves.length ? "hit" : "miss"}`, async () => {
+        const player = await launch();
+        const resolveBook = searchBookLater();
+        const research = player.startResearch(record1.position, usi1);
+        mockAPI.searchBookMoves.mockResolvedValueOnce([]);
+        await player.startResearch(record2.position, usi2);
+        // 前の局面の検索結果が後から届いても、新しい局面の探索に影響しない。
+        resolveBook(moves);
+        await research;
+        expect(mockAPI.usiGoInfinite).toBeCalledTimes(1);
+        expect(mockAPI.usiGoInfinite).toBeCalledWith(100, usi2);
+        expect(mockAPI.usiStop).not.toBeCalled();
+        await player.close();
+      });
+    }
+  });
+
   it("bookHit", async () => {
     mockAPI.usiLaunch.mockResolvedValueOnce(100);
     mockAPI.usiQuit.mockResolvedValueOnce();
