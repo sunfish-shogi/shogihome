@@ -246,6 +246,12 @@ export class RestartableEngineProcess implements USIEngineProcess {
   }
 
   go(position: string, timeState?: TimeState): void {
+    // 終局後や次の対局の準備中に遅れて届いた前の対局の go を保持すると、
+    // 再起動した際に次の対局で再開されてしまうため無視する。
+    if (!this.inGame || this.readyPending) {
+      this.logger.warn("sid=%d: go: not in game", this.sessionID);
+      return;
+    }
     this.pending = timeState
       ? { type: "search", position, timeState, requestedAt: this.now() }
       : { type: "other", position };

@@ -315,6 +315,39 @@ describe("background/usi/restartable", () => {
     expect(sentCommands().slice(-1)).toEqual(["usinewgame"]);
   });
 
+  // https://github.com/sunfish-shogi/shogihome/issues/2005
+  // 終局後に遅れて届いた前の対局の go が、次の対局の再起動時に再開されてはならない。
+  describe("late_go_after_gameover", () => {
+    it("crash_in_next_game", async () => {
+      const { engine } = setup();
+      startGame(engine);
+      engine.gameover(GameResult.LOSE);
+      engine.ready();
+      engine.go("position test01", byoyomiTimeState);
+      receive(0, "readyok");
+      mockChildProcess.prototype.send.mockClear();
+
+      crash(0);
+      receive(1, "usiok", "readyok");
+      await flush();
+      expect(sentCommands()).toEqual(["usi", "isready", "usinewgame"]);
+    });
+
+    it("next_game_while_restarting", async () => {
+      const { engine } = setup();
+      startGame(engine);
+      crash(0);
+      engine.gameover(GameResult.LOSE);
+      engine.ready();
+      engine.go("position test01", byoyomiTimeState);
+      mockChildProcess.prototype.send.mockClear();
+
+      receive(1, "usiok", "readyok");
+      await flush();
+      expect(sentCommands()).toEqual(["isready", "usinewgame"]);
+    });
+  });
+
   it("ready_while_restarting", async () => {
     const { engine, handlers } = setup();
     engine.launch();

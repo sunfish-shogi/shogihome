@@ -52,6 +52,8 @@ export class USIPlayer implements Player {
   private usiInfoTimeout?: number;
   private customMultiPV?: number;
   private bookSessionID?: number;
+  // 対局の開始・終了のたびに更新する。非同期の定跡検索の間に対局が終わったことを検出するために使用する。
+  private gameID = 0;
   private usiInfoCommandHandler?: (position: ImmutablePosition, info: USIInfoCommand) => void;
 
   constructor(
@@ -90,6 +92,7 @@ export class USIPlayer implements Player {
   }
 
   async readyNewGame(): Promise<void> {
+    this.resetGame();
     await api.usiReady(this.sessionID);
   }
 
@@ -103,7 +106,10 @@ export class USIPlayer implements Player {
     this.searchHandler = handler;
     this.usi = usi;
     this.position = position.clone();
-    if (await this.searchBook()) {
+    const gameID = this.gameID;
+    const found = await this.searchBook();
+    // 定跡を検索している間に対局が終わった場合は、次の対局に影響しないように探索を開始しない。
+    if (found || gameID !== this.gameID) {
       return;
     }
     if (this.ponderMove && this.ponder === this.usi) {
@@ -174,7 +180,10 @@ export class USIPlayer implements Player {
     this.usi = usi;
     this.info = undefined;
     this.position = position.clone();
-    if (await this.searchBook()) {
+    const gameID = this.gameID;
+    const found = await this.searchBook();
+    // 定跡を検索している間に対局が終わった場合は、次の対局に影響しないように探索を開始しない。
+    if (found || gameID !== this.gameID) {
       return;
     }
     await api.usiGoInfinite(this.sessionID, usi);
@@ -185,15 +194,22 @@ export class USIPlayer implements Player {
     if (!this.bookSessionID || !this.position) {
       return false;
     }
+    const gameID = this.gameID;
     try {
       // 定跡を検索
       const bookMoves = await api.searchBookMoves(this.bookSessionID, this.position.sfen);
+      if (gameID !== this.gameID) {
+        return false;
+      }
       if (bookMoves.length === 0) {
         return false;
       }
       // Ponder 中の場合は停止
       if (this.ponderMove) {
         await api.usiStop(this.sessionID);
+        if (gameID !== this.gameID) {
+          return false;
+        }
         this.ponderMove = undefined;
         this.ponder = undefined;
       }
@@ -277,16 +293,26 @@ export class USIPlayer implements Player {
   }
 
   async gameover(result: GameResult): Promise<void> {
+    this.resetGame();
     await api.usiGameover(this.sessionID, result);
   }
 
   async close(): Promise<void> {
+    this.resetGame();
     this.clearHandlers();
     await api.usiQuit(this.sessionID);
     delete usiPlayers[this.sessionID];
     if (this.bookSessionID) {
       await api.closeBookSession(this.bookSessionID);
     }
+  }
+
+  private resetGame(): void {
+    this.gameID++;
+    // 終局後に遅れて届いた info や bestmove を無視する。
+    this.usi = undefined;
+    this.ponderMove = undefined;
+    this.ponder = undefined;
   }
 
   private clearHandlers(): void {

@@ -534,6 +534,54 @@ describe("background/usi/engine", () => {
     expect(handlers.bestmove).lastCalledWith("position test02", "2g2f", "8c8d");
   });
 
+  // https://github.com/sunfish-shogi/shogihome/issues/2005
+  // 終局後に遅れて届いた前の対局の go が、次の対局で送信されてはならない。
+  describe("late_go_after_gameover", () => {
+    const timeState = { btime: 60e3, wtime: 60e3, byoyomi: 0, binc: 5e3, winc: 5e3 };
+    const cases: { name: string; startNextGame: (engine: EngineProcess) => void }[] = [
+      {
+        name: "before_ready",
+        startNextGame: (engine) => {
+          engine.go("position test02", timeState);
+          engine.ready();
+        },
+      },
+      {
+        // 連続対局では終局の通知を処理する中で次の対局の ready まで呼ばれる。
+        name: "while_waiting_for_readyok",
+        startNextGame: (engine) => {
+          engine.ready();
+          engine.go("position test02", timeState);
+        },
+      },
+    ];
+    for (const { name, startNextGame } of cases) {
+      it(name, () => {
+        const engine = new EngineProcess("/path/to/engine", 123, log4js.getLogger(), {});
+        engine.launch();
+        const onReceive = getChildProcessHandler(mockChildProcess, "receive");
+        onReceive("id name DummyEngine");
+        onReceive("usiok");
+
+        // 1 局目
+        engine.ready();
+        onReceive("readyok");
+        engine.go("position test01", timeState);
+        onReceive("bestmove 7g7f ponder 3c3d");
+        engine.gameover(GameResult.LOSE);
+
+        // 2 局目
+        mockChildProcess.prototype.send.mockClear();
+        startNextGame(engine);
+        onReceive("readyok");
+        expect(mockChildProcess.prototype.send.mock.calls.map((call) => call[0])).toEqual([
+          "isready",
+          "usinewgame",
+        ]);
+      });
+    }
+  });
+
   it("setoption_reservation", async () => {
     const engine = new EngineProcess("/path/to/engine", 123, log4js.getLogger(), {});
     const handlers = bindHandlers(engine);
