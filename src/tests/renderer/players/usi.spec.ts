@@ -11,6 +11,8 @@ import { Move, parsePV, Record } from "tsshogi";
 import { testUSIEngine, testUSIEngineWithPonder } from "@/tests/mock/usi.js";
 import { Mocked } from "vitest";
 import { BookMoveSelectionRule } from "@/common/settings/usi.js";
+import { BookMove } from "@/common/book.js";
+import { GameResult } from "@/common/game/result.js";
 
 vi.mock("@/renderer/ipc/api.js");
 
@@ -99,6 +101,59 @@ describe("usi", () => {
     ]);
     await player.close();
     expect(mockAPI.usiQuit).toBeCalledWith(100);
+  });
+
+  // https://github.com/sunfish-shogi/shogihome/issues/2005
+  // 定跡の検索中に終局した場合は、検索の結果によらず何もしてはならない。
+  describe("gameover_while_searching_book", () => {
+    const cases = [
+      { name: "bookHit", bookMoves: [{ usi: "2g2f", comment: "" }] },
+      { name: "noBookHit", bookMoves: [] },
+    ];
+    for (const { name, bookMoves } of cases) {
+      it(name, async () => {
+        mockAPI.usiLaunch.mockResolvedValueOnce(100);
+        mockAPI.openBookAsNewSession.mockResolvedValueOnce(123);
+        let resolveBook: (bookMoves: BookMove[]) => void = () => {};
+        mockAPI.searchBookMoves.mockReturnValueOnce(
+          new Promise((resolve) => {
+            resolveBook = resolve;
+          }),
+        );
+        const usi = "position startpos moves 7g7f 3c3d";
+        const record = Record.newByUSI(usi) as Record;
+        const player = new USIPlayer(
+          {
+            ...testUSIEngine,
+            extraBook: { enabled: true, filePath: "/path/to/book", onTheFly: false },
+          },
+          { timeoutSeconds: 10 },
+        );
+        await player.launch();
+        await player.readyNewGame();
+        const searchHandler = {
+          onMove: vi.fn(),
+          onResign: vi.fn(),
+          onWin: vi.fn(),
+          onError: vi.fn(),
+        };
+        const search = player.startSearch(record.position, usi, timeStates, searchHandler);
+
+        // 検索結果が届く前に終局し、次の対局の準備が完了する。
+        await player.gameover(GameResult.DRAW);
+        await player.readyNewGame();
+        resolveBook(bookMoves);
+        await search;
+        expect(mockAPI.usiGo).not.toBeCalled();
+        expect(searchHandler.onMove).not.toBeCalled();
+
+        // 次の対局の探索は通常どおり開始する。
+        mockAPI.searchBookMoves.mockResolvedValueOnce([]);
+        await player.startSearch(record.position, usi, timeStates, searchHandler);
+        expect(mockAPI.usiGo).toBeCalledTimes(1);
+        await player.close();
+      });
+    }
   });
 
   it("bookHit", async () => {
