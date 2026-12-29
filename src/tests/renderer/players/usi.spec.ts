@@ -154,6 +154,61 @@ describe("usi", () => {
         await player.close();
       });
     }
+
+    it("whileStoppingPonder", async () => {
+      mockAPI.usiLaunch.mockResolvedValueOnce(100);
+      mockAPI.openBookAsNewSession.mockResolvedValueOnce(123);
+      const usi1 = "position startpos moves 7g7f 3c3d";
+      const usi2 = "position startpos moves 7g7f 3c3d 2g2f";
+      const usi3 = "position startpos moves 7g7f 3c3d 2g2f 8c8d";
+      const record1 = Record.newByUSI(usi1) as Record;
+      const record2 = Record.newByUSI(usi2) as Record;
+      const record3 = Record.newByUSI(usi3) as Record;
+      const player = new USIPlayer(
+        {
+          ...testUSIEngineWithPonder,
+          extraBook: { enabled: true, filePath: "/path/to/book", onTheFly: false },
+        },
+        { timeoutSeconds: 10 },
+      );
+      await player.launch();
+      await player.readyNewGame();
+      const searchHandler = {
+        onMove: vi.fn(),
+        onResign: vi.fn(),
+        onWin: vi.fn(),
+        onError: vi.fn(),
+      };
+
+      // 定跡に無い局面を探索し、続けて Ponder を開始する。
+      mockAPI.searchBookMoves.mockResolvedValueOnce([]);
+      await player.startSearch(record1.position, usi1, timeStates, searchHandler);
+      onUSIBestMove(100, usi1, "2g2f", "8c8d");
+      await player.startPonder(record2.position, usi2, timeStates);
+      expect(mockAPI.usiGoPonder).toBeCalledTimes(1);
+      mockAPI.usiGo.mockClear();
+      searchHandler.onMove.mockClear();
+
+      // 定跡の手が見つかり、Ponder の停止を待つ。
+      let resolveStop: () => void = () => {};
+      mockAPI.searchBookMoves.mockResolvedValueOnce([{ usi: "2f2e", comment: "" }]);
+      mockAPI.usiStop.mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveStop = resolve;
+        }),
+      );
+      const search = player.startSearch(record3.position, usi3, timeStates, searchHandler);
+      await vi.waitFor(() => expect(mockAPI.usiStop).toBeCalledTimes(1));
+
+      // 停止が完了する前に終局する。
+      await player.gameover(GameResult.DRAW);
+      resolveStop();
+      await search;
+      expect(searchHandler.onMove).not.toBeCalled();
+      expect(mockAPI.usiGo).not.toBeCalled();
+      expect(mockAPI.usiPonderHit).not.toBeCalled();
+      await player.close();
+    });
   });
 
   it("bookHit", async () => {
