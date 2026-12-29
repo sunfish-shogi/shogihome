@@ -5,6 +5,7 @@ import {
   normalizeGameSettings,
   defaultGameSettings,
   validateGameSettings,
+  validateGameSettingsForWeb,
 } from "@/common/settings/game.js";
 import { InitialPositionType } from "tsshogi";
 import * as uri from "@/common/uri.js";
@@ -198,5 +199,21 @@ describe("settings/game", () => {
     const result = validateGameSettings(settings);
     expect(result).toBeInstanceOf(Error);
     expect(result?.message).toContain("Invalid USI");
+  });
+
+  it("validateGameSettingsForWeb", () => {
+    const settings: GameSettings = {
+      ...baseGameSettings(),
+      enableAutoSave: false,
+      restartEngineOnCrash: false,
+    };
+    expect(validateGameSettingsForWeb(settings)).toBeUndefined();
+    expect(validateGameSettingsForWeb({ ...settings, enableAutoSave: true })?.message).toBe(
+      "自動保存はWeb版で利用できません。",
+    );
+    expect(validateGameSettingsForWeb({ ...settings, restartEngineOnCrash: true })?.message).toBe(
+      "エンジン異常終了時の復旧はWeb版で利用できません。",
+    );
+    expect(validateGameSettings({ ...settings, restartEngineOnCrash: true })).toBeUndefined();
   });
 });
