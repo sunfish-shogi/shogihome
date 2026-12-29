@@ -211,6 +211,37 @@ describe("usi", () => {
     });
   });
 
+  // 終局時に停止した Ponder の info が遅れて届いても、終局後の棋譜に反映してはならない。
+  it("lateInfoAfterGameover", async () => {
+    vi.useFakeTimers();
+    mockAPI.usiLaunch.mockResolvedValueOnce(100);
+    const usi1 = "position startpos moves 7g7f 3c3d";
+    const usi2 = "position startpos moves 7g7f 3c3d 2g2f";
+    const usi3 = "position startpos moves 7g7f 3c3d 2g2f 8c8d";
+    const record1 = Record.newByUSI(usi1) as Record;
+    const record2 = Record.newByUSI(usi2) as Record;
+    const onSearchInfo = vi.fn();
+    const player = new USIPlayer(testUSIEngineWithPonder, { timeoutSeconds: 10 }, onSearchInfo);
+    await player.launch();
+    await player.readyNewGame();
+    await player.startSearch(record1.position, usi1, timeStates, {
+      onMove: vi.fn(),
+      onResign: vi.fn(),
+      onWin: vi.fn(),
+      onError: vi.fn(),
+    });
+    onUSIBestMove(100, usi1, "2g2f", "8c8d");
+    await player.startPonder(record2.position, usi2, timeStates);
+    expect(mockAPI.usiGoPonder).toBeCalledTimes(1);
+    onSearchInfo.mockClear();
+
+    await player.gameover(GameResult.WIN);
+    onUSIInfo(100, usi3, { depth: 10, scoreCP: 100, pv: ["2f2e"] });
+    vi.runAllTimers();
+    expect(onSearchInfo).not.toBeCalled();
+    await player.close();
+  });
+
   it("bookHit", async () => {
     mockAPI.usiLaunch.mockResolvedValueOnce(100);
     mockAPI.usiQuit.mockResolvedValueOnce();
