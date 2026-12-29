@@ -245,7 +245,8 @@
           <div class="form-item">
             <ToggleButton v-model:value="gameSettings.enableComment" :label="t.outputComments" />
           </div>
-          <div class="form-item">
+          <!-- Web 版は未対応 (specs/engine-crash-recovery.md) -->
+          <div v-if="isNative()" class="form-item">
             <ToggleButton
               v-model:value="gameSettings.restartEngineOnCrash"
               :label="t.engineCrashRecovery"
