@@ -582,6 +582,48 @@ describe("background/usi/engine", () => {
     }
   });
 
+  describe("stop_with_reserved_go", () => {
+    const launch = () => {
+      const engine = new EngineProcess("/path/to/engine", 123, log4js.getLogger(), {});
+      bindHandlers(engine);
+      engine.launch();
+      const onReceive = getChildProcessHandler(mockChildProcess, "receive");
+      onReceive("usiok");
+      engine.ready();
+      onReceive("readyok");
+      mockChildProcess.prototype.send.mockClear();
+      return { engine, onReceive };
+    };
+    const sent = () => mockChildProcess.prototype.send.mock.calls.map((call) => call[0]);
+    const timeState = { btime: 60e3, wtime: 60e3, byoyomi: 0, binc: 0, winc: 0 };
+
+    it("infinite", () => {
+      const { engine, onReceive } = launch();
+      engine.go("position test01");
+      engine.go("position test02"); // bestmove を受け取るまで予約される。
+      engine.stop(); // 予約を取り消す。
+      onReceive("bestmove 7g7f");
+      expect(sent()).toEqual(["position test01", "go infinite", "stop"]);
+      // 再開できる。
+      engine.go("position test03");
+      expect(sent().slice(3)).toEqual(["position test03", "go infinite"]);
+    });
+
+    it("game", () => {
+      // 対局中の go を取り消すと指し手が返らなくなるため、予約を残す。
+      const { engine, onReceive } = launch();
+      engine.goPonder("position test01", timeState);
+      engine.go("position test02", timeState); // Ponder が外れた。
+      engine.stop();
+      onReceive("bestmove 7g7f");
+      expect(sent().slice(2)).toEqual([
+        "stop",
+        "position test02",
+        "go btime 60000 wtime 60000 byoyomi 0",
+      ]);
+    });
+  });
+
   it("setoption_reservation", async () => {
     const engine = new EngineProcess("/path/to/engine", 123, log4js.getLogger(), {});
     const handlers = bindHandlers(engine);

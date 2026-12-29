@@ -241,7 +241,7 @@ class Session {
       case SessionState.WAITING_FOR_BEST_MOVE:
       case SessionState.PONDER:
       case SessionState.WAITING_FOR_CHECKMATE:
-        this.stop();
+        this.stopThinking();
         break;
       // NOT_READY / WAITING_FOR_READYOK の場合は onReadyOk が送る。
     }
@@ -288,6 +288,19 @@ class Session {
   }
 
   stop(): void {
+    // 予約済みの go infinite を取り消す。対局中の go は残す (Electron 版と同じ)。
+    if (
+      this.reservedGoCommand &&
+      !this.reservedGoCommand.timeStates &&
+      !this.reservedGoCommand.ponder &&
+      !this.reservedGoCommand.mate
+    ) {
+      this.reservedGoCommand = undefined;
+    }
+    this.stopThinking();
+  }
+
+  private stopThinking(): void {
     if (
       this.state !== SessionState.WAITING_FOR_BEST_MOVE &&
       this.state !== SessionState.PONDER &&

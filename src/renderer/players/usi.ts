@@ -54,6 +54,8 @@ export class USIPlayer implements Player {
   private bookSessionID?: number;
   // 対局の開始・終了のたびに更新する。非同期の定跡検索の間に対局が終わったことを検出するために使用する。
   private gameID = 0;
+  // 検討の開始・停止のたびに更新し、定跡の検索中に古くなった要求を見分けるために使う。
+  private researchID = 0;
   private usiInfoCommandHandler?: (position: ImmutablePosition, info: USIInfoCommand) => void;
 
   constructor(
@@ -108,9 +110,10 @@ export class USIPlayer implements Player {
     this.usi = usi;
     this.position = position.clone();
     const gameID = this.gameID;
-    const found = await this.searchBook();
+    const isObsolete = () => gameID !== this.gameID;
+    const found = await this.searchBook(isObsolete);
     // 定跡を検索している間に対局が終わった場合は、次の対局に影響しないように探索を開始しない。
-    if (found || gameID !== this.gameID) {
+    if (found || isObsolete()) {
       return;
     }
     if (this.ponderMove && this.ponder === this.usi) {
@@ -182,24 +185,31 @@ export class USIPlayer implements Player {
     this.info = undefined;
     this.position = position.clone();
     const gameID = this.gameID;
-    const found = await this.searchBook();
-    // 定跡を検索している間に対局が終わった場合は、次の対局に影響しないように探索を開始しない。
-    if (found || gameID !== this.gameID) {
+    const researchID = ++this.researchID;
+    const isObsolete = () => gameID !== this.gameID || researchID !== this.researchID;
+    const found = await this.searchBook(isObsolete);
+    // 定跡を検索している間に終局・停止・局面の切り替えがあった場合は、探索を開始しない。
+    if (isObsolete()) {
+      return;
+    }
+    if (found) {
+      // 定跡の手を表示するだけなので、前の局面の探索が続いていれば止める。
+      await api.usiStop(this.sessionID);
       return;
     }
     await api.usiGoInfinite(this.sessionID, usi);
     onStartSearch(this.sessionID, this.position);
   }
 
-  private async searchBook(): Promise<boolean> {
+  // isObsolete は、検索中に要求が古くなった場合に true を返す関数。その場合は検索結果を使わない。
+  private async searchBook(isObsolete: () => boolean): Promise<boolean> {
     if (!this.bookSessionID || !this.position) {
       return false;
     }
-    const gameID = this.gameID;
     try {
       // 定跡を検索
       const bookMoves = await api.searchBookMoves(this.bookSessionID, this.position.sfen);
-      if (gameID !== this.gameID) {
+      if (isObsolete()) {
         return false;
       }
       if (bookMoves.length === 0) {
@@ -208,7 +218,7 @@ export class USIPlayer implements Player {
       // Ponder 中の場合は停止
       if (this.ponderMove) {
         await api.usiStop(this.sessionID);
-        if (gameID !== this.gameID) {
+        if (isObsolete()) {
           return false;
         }
         this.ponderMove = undefined;
@@ -290,6 +300,7 @@ export class USIPlayer implements Player {
   }
 
   async stop(): Promise<void> {
+    this.researchID++;
     await api.usiStop(this.sessionID);
   }
 

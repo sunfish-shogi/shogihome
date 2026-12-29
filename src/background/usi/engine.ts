@@ -489,7 +489,7 @@ export class EngineProcess implements USIEngineProcess {
       case State.WaitingForBestMove:
       case State.Ponder:
       case State.WaitingForCheckmate:
-        this.stop();
+        this.stopThinking();
         break;
     }
   }
@@ -540,6 +540,21 @@ export class EngineProcess implements USIEngineProcess {
   }
 
   stop(): void {
+    // 検討の局面を切り替えた直後は、前の局面の bestmove を待つ間 go infinite が予約されている。
+    // 残しておくと停止した後に探索が始まるため取り消す。
+    // 対局中の go を取り消すと指し手が返らなくなるので、時間の指定があるものは残す。
+    if (
+      this.reservedGoCommand &&
+      !this.reservedGoCommand.timeState &&
+      !this.reservedGoCommand.ponder &&
+      !this.reservedGoCommand.mate
+    ) {
+      this.reservedGoCommand = undefined;
+    }
+    this.stopThinking();
+  }
+
+  private stopThinking(): void {
     if (
       this.state !== State.WaitingForBestMove &&
       this.state !== State.Ponder &&
