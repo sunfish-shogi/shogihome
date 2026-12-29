@@ -16,6 +16,7 @@ import { t } from "@/common/i18n/index.js";
 
 type FinishCallback = () => void;
 type ErrorCallback = (e: unknown) => void;
+type AbortCallback = (e: unknown) => void;
 
 export class AnalysisManager {
   private researcher?: USIPlayer;
@@ -27,10 +28,15 @@ export class AnalysisManager {
   private searching?: { usi: string; node: ImmutableNode };
   private timerHandle?: number;
   private closed = false;
+  // 解析を開始してから、終了・中断するまで true
+  private running = false;
   private onFinish: FinishCallback = () => {
     /* noop */
   };
   private onError: ErrorCallback = () => {
+    /* noop */
+  };
+  private onAbort: AbortCallback = () => {
     /* noop */
   };
 
@@ -45,6 +51,8 @@ export class AnalysisManager {
 
   on(event: "finish", handler: FinishCallback): this;
   on(event: "error", handler: ErrorCallback): this;
+  // 解析を続けられなくなって中断した場合に呼ばれる。この場合 finish は呼ばれない。
+  on(event: "abort", handler: AbortCallback): this;
   on(event: string, handler: unknown): this {
     switch (event) {
       case "finish":
@@ -52,6 +60,9 @@ export class AnalysisManager {
         break;
       case "error":
         this.onError = handler as ErrorCallback;
+        break;
+      case "abort":
+        this.onAbort = handler as AbortCallback;
         break;
     }
     return this;
@@ -80,6 +91,7 @@ export class AnalysisManager {
       // 降順の場合に「投了」や「中断」などの特殊な指し手はスキップする。
       this.recordManager.goBack();
     }
+    this.running = true;
     setTimeout(() => this.search());
   }
 
@@ -145,6 +157,7 @@ export class AnalysisManager {
 
   close(): void {
     this.closed = true;
+    this.running = false;
     this.searching = undefined;
     this.clearTimer();
     this.closeEngine().catch((e) => {
@@ -163,6 +176,7 @@ export class AnalysisManager {
       engine,
       { timeoutSeconds: appSettings.engineTimeoutSeconds },
       this.updateSearchInfo.bind(this),
+      this.onEngineClosedUnexpectedly.bind(this),
     );
     await researcher.launch();
     await researcher.readyNewGame();
@@ -218,6 +232,10 @@ export class AnalysisManager {
   }
 
   private search(): void {
+    // 探索を始める前に終了・中断した場合は何もしない。
+    if (!this.running) {
+      return;
+    }
     // タイマーを解除する。
     this.clearTimer();
     // エンジンが初期化されていない場合は終了する。
@@ -256,7 +274,23 @@ export class AnalysisManager {
     });
   }
 
+  // エンジンが異常終了した場合は、残りの局面を解析できないので中断する。
+  private onEngineClosedUnexpectedly(): void {
+    // 解析中でない場合は、次に start() を呼んだときに再初期化の失敗として通知される。
+    if (!this.running) {
+      return;
+    }
+    this.running = false;
+    this.clearTimer();
+    this.searching = undefined;
+    this.onAbort(new Error(t.engineProcessWasClosedUnexpectedly));
+    if (!this.option?.keepEngine) {
+      this.close();
+    }
+  }
+
   private finish(): void {
+    this.running = false;
     this.clearTimer();
     // 解析終了後に遅れて届く探索結果を取り込まないようにする。
     this.searching = undefined;

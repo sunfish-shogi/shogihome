@@ -521,6 +521,24 @@ describe("store/index", () => {
     expect(mockAnalysisManager.prototype.start.mock.calls[0][0]).toBe(analysisSettings);
   });
 
+  it("startAnalysis/abort", async () => {
+    mockAPI.saveAnalysisSettings.mockResolvedValue();
+    mockAnalysisManager.prototype.start.mockResolvedValue();
+    const store = createStore();
+    const onAbort = mockAnalysisManager.prototype.on.mock.calls.find(
+      (call) => (call[0] as string) === "abort",
+    )?.[1] as unknown as (e: unknown) => void;
+    store.showAnalysisDialog();
+    store.startAnalysis(analysisSettings);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(store.appState).toBe(AppState.ANALYSIS);
+    onAbort(new Error("engine crashed"));
+    expect(store.appState).toBe(AppState.NORMAL);
+    expect(useErrorStore().errors).toHaveLength(1);
+    // 正常終了のメッセージは表示しない。
+    expect(useMessageStore().hasMessage).toBeFalsy();
+  });
+
   it("startAnalysis/invalidState", () => {
     const store = createStore();
     store.startAnalysis(analysisSettings);

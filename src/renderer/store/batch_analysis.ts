@@ -64,7 +64,8 @@ export class BatchAnalysisManager {
   constructor(private recordManager: RecordManager) {
     this.analysisManager = new AnalysisManager(recordManager, { keepEngine: true })
       .on("finish", () => this.onAnalysisFinish())
-      .on("error", (e) => this.onAnalysisError(e));
+      .on("error", (e) => this.onAnalysisError(e))
+      .on("abort", (e) => this.onAnalysisError(e));
   }
 
   on(event: "finish", handler: FinishCallback): this;

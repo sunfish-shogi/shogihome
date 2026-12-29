@@ -270,9 +270,12 @@ class Store {
       .on("error", (e) => {
         useErrorStore().add(e);
       });
-    this.analysisManager.on("finish", this.onFinish.bind(refs)).on("error", (e) => {
-      useErrorStore().add(e);
-    });
+    this.analysisManager
+      .on("finish", this.onFinish.bind(refs))
+      .on("error", (e) => {
+        useErrorStore().add(e);
+      })
+      .on("abort", this.onAnalysisAbort.bind(refs));
     this.batchAnalysisManager
       .on("finish", this.onBatchAnalysisFinish.bind(refs))
       .on("progress", this.onBatchAnalysisProgress.bind(refs))
@@ -1027,6 +1030,13 @@ class Store {
   private onFinish(): void {
     if (this.appState === AppState.ANALYSIS) {
       useMessageStore().enqueue({ text: "棋譜解析が終了しました。" });
+      this._appState = AppState.NORMAL;
+    }
+  }
+
+  private onAnalysisAbort(e: unknown): void {
+    useErrorStore().add(e);
+    if (this.appState === AppState.ANALYSIS) {
       this._appState = AppState.NORMAL;
     }
   }

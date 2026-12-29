@@ -122,6 +122,7 @@ export interface Bridge {
   onUSICheckmateNotImplemented(callback: (sessionID: number) => void): void;
   onUSICheckmateTimeout(callback: (sessionID: number, usi: string) => void): void;
   onUSINoMate(callback: (sessionID: number, usi: string) => void): void;
+  onUSIUnexpectedClose(callback: (sessionID: number) => void): void;
   onUSIInfo(callback: (sessionID: number, usi: string, json: string) => void): void;
   onEnginePackageInstallProgress(callback: (json: string) => void): void;
 

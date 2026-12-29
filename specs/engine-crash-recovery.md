@@ -12,7 +12,8 @@ renderer からは同じセッション (sessionID) のまま中のプロセス�
 
 - エンジンが異常終了すると、`EngineProcess#onClose` が `errorCallback` を呼ぶが、
   `setupPlayer` (`src/background/usi/index.ts`) の Promise は `usiok` で解決済みのため何も起きない。
-  `close` イベントでは統計情報を更新するだけで、renderer には通知されない。
+  `close` イベントでは統計情報を更新し、renderer に `onUSIUnexpectedClose` を通知する。
+  ただし、この通知を使うのは棋譜解析 ([record-analysis.md](record-analysis.md)) だけで、対局では使わない。
 - そのため renderer の `USIPlayer` は `bestmove` を待ち続け、対局は時間切れになるまで止まる。
   - ローカル対局で `enableEngineTimeout` が無効の場合は、時間切れ後に `stop` を送るが応答が無いので進行しない。
   - CSA 通信対局ではサーバーが時間切れ負けを判定する。

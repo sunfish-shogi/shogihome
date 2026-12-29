@@ -60,6 +60,7 @@ export class USIPlayer implements Player {
     private engine: USIEngine,
     private launchOptions?: USIEngineLaunchOptions,
     private onSearchInfo?: (info: SearchInfo) => void,
+    private onUnexpectedClose?: () => void,
   ) {}
 
   get name(): string {
@@ -399,6 +400,10 @@ export class USIPlayer implements Player {
     mateHandler?.onTimeout();
   }
 
+  onClosedUnexpectedly(): void {
+    this.onUnexpectedClose?.();
+  }
+
   onNoMate(usi: string): void {
     if (usi !== this.usi || !this.position) {
       return;
@@ -506,6 +511,10 @@ export function onUSICheckmateTimeout(sessionID: number, usi: string) {
 
 export function onUSINoMate(sessionID: number, usi: string) {
   usiPlayers[sessionID]?.onNoMate(usi);
+}
+
+export function onUSIUnexpectedClose(sessionID: number) {
+  usiPlayers[sessionID]?.onClosedUnexpectedly();
 }
 
 export function onUSIInfo(sessionID: number, usi: string, info: USIInfoCommand) {

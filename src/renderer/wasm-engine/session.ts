@@ -72,6 +72,8 @@ export type USISessionHandlers = {
   onUSICheckmateNotImplemented(sessionID: number): void;
   onUSICheckmateTimeout(sessionID: number, usi: string): void;
   onUSINoMate(sessionID: number, usi: string): void;
+  // 起動完了後に、quit を要求していないのにエンジンが終了した場合に呼ばれる (Electron 版と同じ)。
+  onUSIUnexpectedClose(sessionID: number): void;
   onUSIInfo(sessionID: number, usi: string, info: USIInfoCommand): void;
 };
 
@@ -95,6 +97,7 @@ class Session {
   private reservedSetOptionCommands: ReservedSetOptionCommand[] = [];
   private lastSentCommand?: Command;
   private lastReceivedCommand?: Command;
+  private _quitRequested = false;
   private launchTimer?: ReturnType<typeof setTimeout>;
   private callbacks: SessionCallbacks = {};
 
@@ -131,6 +134,10 @@ class Session {
 
   get closed(): boolean {
     return this.state === SessionState.QUIT_COMPLETED;
+  }
+
+  get quitRequested(): boolean {
+    return this._quitRequested;
   }
 
   get lastSent(): Command | undefined {
@@ -341,6 +348,7 @@ class Session {
     if (this.state === SessionState.QUIT_COMPLETED) {
       return;
     }
+    this._quitRequested = true;
     this.send("quit");
     // WebAssembly エンジンは quit に応答しないため、待たずに Worker を終了させる。
     this.transport.close();
@@ -620,6 +628,8 @@ export class USISessionManager {
           if (!settled) {
             settled = true;
             reject(new Error(t.engineProcessWasClosedUnexpectedly));
+          } else if (!session.quitRequested) {
+            this.handlers?.onUSIUnexpectedClose(session.sessionID);
           }
           this.scheduleRemove(session);
         },
