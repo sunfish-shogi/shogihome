@@ -882,6 +882,7 @@ export const en: Texts = {
   pleaseEndActiveFeaturesBeforeOpenRecord: "Please end active features before open record.",
   bothTimeLimitAndByoyomiAreNotSet: "Both time limit and byoyomi are not set.",
   canNotUseByoyomiWithFischer: "You cannot use Byoyomi with Fischer.",
+  timeLimitMustNotBeLessThanIncrement: "Time limit must not be less than the increment per move.",
   repeatsMustBeOneIfHumanPlayerIncluded:
     "The number of repeats must be 1, if a human player is included.",
   parallelismMustBeOneIfHumanPlayerIncluded: "Parallelism must be 1 if a human player is included.",

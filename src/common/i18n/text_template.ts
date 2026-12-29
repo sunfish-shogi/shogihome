@@ -853,6 +853,7 @@ export type Texts = {
   pleaseEndActiveFeaturesBeforeOpenRecord: string;
   bothTimeLimitAndByoyomiAreNotSet: string;
   canNotUseByoyomiWithFischer: string;
+  timeLimitMustNotBeLessThanIncrement: string;
   repeatsMustBeOneIfHumanPlayerIncluded: string;
   parallelismMustBeOneIfHumanPlayerIncluded: string;
   parallelismMustBeOneIfCurrentPositionIsUsed: string;
