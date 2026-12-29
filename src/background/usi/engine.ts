@@ -470,6 +470,12 @@ export class EngineProcess implements USIEngineProcess {
   }
 
   go(position: string, timeState?: TimeState): void {
+    // 終局と同時に届いた指し手に対する go が、終局後や次の対局の準備中に遅れて呼ばれる場合がある。
+    // 予約すると次の対局で前の対局の局面が送信されてしまうため無視する。
+    if (this.state === State.NotReady || this.state === State.WaitingForReadyOK) {
+      this.logger.warn("sid=%d: go: unexpected state: %s", this.sessionID, this.state);
+      return;
+    }
     this.reservedGoCommand = {
       position,
       timeState,
