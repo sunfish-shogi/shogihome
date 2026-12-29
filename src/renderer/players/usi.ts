@@ -309,6 +309,8 @@ export class USIPlayer implements Player {
 
   private resetGame(): void {
     this.gameID++;
+    // 終局後に遅れて届いた info や bestmove を無視する。
+    this.usi = undefined;
     this.ponderMove = undefined;
     this.ponder = undefined;
   }
