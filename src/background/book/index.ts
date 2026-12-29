@@ -272,6 +272,10 @@ function mergePatch(
   const moves = merged.moves.map((move) => ({ ...move }));
   for (const move of moves) {
     applyFormatDefaults(format, move);
+    // Apery 形式には読みの深さが無い。差分の深さは評価値の比較だけに使う。
+    if (format === "apery") {
+      delete move.depth;
+    }
   }
   return { ...merged, moves };
 }
@@ -1340,6 +1344,10 @@ function updateBookMovePatch(book: BookHandle, sfen: string, move: BookMove) {
     if (move.count !== undefined) {
       sanitizedMove.count = move.count;
     }
+    // 差分の場合は、評価値を比較するために読みの深さも保持する (mergePatch で取り除く)
+    if (move.depth !== undefined && (entry ? entry.type === "patch" : book.type !== "in-memory")) {
+      sanitizedMove.depth = move.depth;
+    }
     const hash = aperyHash(sfen);
     if (entry) {
       updateBookEntry(entry, sanitizedMove);
@@ -1426,7 +1434,7 @@ export async function importBookMoves(
   let entryCount = 0;
   let duplicateCount = 0;
 
-  async function importMove(node: ImmutableNode, sfen: string, winner: Color | undefined) {
+  function importMove(node: ImmutableNode, sfen: string, winner: Color | undefined) {
     if (!(node.move instanceof Move)) {
       return;
     }
@@ -1437,8 +1445,7 @@ export async function importBookMoves(
     }
 
     const usi = node.move.usi;
-    const existingEntry = retrieveEntry(book, sfen);
-    const existing = existingEntry?.moves.find((move) => move.usi === usi);
+    const existing = retrieveEntry(book, sfen)?.moves.find((move) => move.usi === usi);
     if (existing) {
       duplicateCount++;
     } else {
@@ -1464,22 +1471,13 @@ export async function importBookMoves(
         }
         return info?.score !== undefined ? [{ score: info.score * sign, depth: info.depth }] : [];
       });
-      // パッチに評価値が無い場合は、元のファイルの指し手と読みの深さを比較する
-      let current: Pick<BookMove, "score" | "depth"> | undefined = bookMove;
-      if (
-        candidates.length > 0 &&
-        bookMove.score === undefined &&
-        existingEntry?.type !== "normal"
-      ) {
-        const base = await retrieveBaseEntry(book, sfen);
-        current = base?.moves.find((move) => move.usi === usi);
-      }
       // 評価値を持つ候補のうち既存より読みが深いもので bookMove を更新する
+      // On-the-fly モードでは、元のファイルの評価値とは統合する時 (mergeBookEntries) に比較する。
+      // 指し手ごとに元のファイルを検索すると、大量の棋譜の取り込みに時間がかかるため。
       for (const candidate of candidates) {
-        if (current?.score === undefined || (candidate.depth ?? -1) > (current.depth ?? -1)) {
+        if (bookMove.score === undefined || (candidate.depth ?? -1) > (bookMove.depth ?? -1)) {
           bookMove.score = candidate.score;
           bookMove.depth = candidate.depth;
-          current = candidate;
         }
       }
     }
@@ -1503,11 +1501,10 @@ export async function importBookMoves(
     }
   }
 
-  async function importRecordMoves(
+  function importRecordMoves(
     record: ImmutableRecord,
     targetColorSet: { [color in Color]: boolean },
   ) {
-    const targets: { node: ImmutableNode; sfen: string; winner: Color | undefined }[] = [];
     let winner: Color | undefined;
     let lastPly = Infinity;
     record.forEach((node) => {
@@ -1517,12 +1514,9 @@ export async function importBookMoves(
       lastPly = node.ply;
       const prev = node.prev;
       if (prev && targetColorSet[prev.nextColor]) {
-        targets.push({ node, sfen: prev.sfen, winner });
+        importMove(node, prev.sfen, winner);
       }
     });
-    for (const target of targets) {
-      await importMove(target.node, target.sfen, target.winner);
-    }
   }
 
   for (const path of paths) {
@@ -1571,7 +1565,7 @@ export async function importBookMoves(
           continue;
         }
         hasValidLines = true;
-        await importRecordMoves(record, targetColorSet);
+        importRecordMoves(record, targetColorSet);
       }
       if (hasValidLines) {
         successFileCount++;
@@ -1608,7 +1602,7 @@ export async function importBookMoves(
       }
     }
 
-    await importRecordMoves(record, targetColorSet);
+    importRecordMoves(record, targetColorSet);
     successFileCount++;
   }
 

@@ -97,18 +97,28 @@ pub fn merge_entries(base: Option<Entry>, patch: Option<&Entry>) -> Option<Entry
     let mut moves: Vec<BookMove> = base
         .moves
         .iter()
-        .map(|m| match find_patch(&m.usi) {
-            Some(p) => BookMove {
+        .map(|m| {
+            let Some(p) = find_patch(&m.usi) else {
+                return m.clone();
+            };
+            // 差分の評価値は、元の評価値より読みが深い場合だけ採用する
+            let keeps_base =
+                m.score.is_some() && p.depth.unwrap_or(-1.0) <= m.depth.unwrap_or(-1.0);
+            let (score, depth) = if keeps_base {
+                (m.score, m.depth)
+            } else {
+                (p.score.or(m.score), p.depth.or(m.depth))
+            };
+            BookMove {
                 usi: p.usi.clone(),
                 usi2: p.usi2.clone().or_else(|| m.usi2.clone()),
-                score: p.score.or(m.score),
-                depth: p.depth.or(m.depth),
+                score,
+                depth,
                 count: sum(p.count, m.count),
                 comment: p.comment.clone().or_else(|| m.comment.clone()),
                 sbk_eval: p.sbk_eval.or(m.sbk_eval),
                 sbk_id: None,
-            },
-            None => m.clone(),
+            }
         })
         .collect();
     for m in &patch.moves {

@@ -92,11 +92,13 @@ export function mergeBookEntries(
   const moves = base.moves.map((move) => {
     const p = patchMovesMap.get(move.usi);
     if (p) {
+      // 差分の評価値は、元の評価値より読みが深い場合だけ採用する
+      const keepsBase = move.score !== undefined && (p.depth ?? -1) <= (move.depth ?? -1);
       return {
         usi: p.usi,
         usi2: p.usi2 ?? move.usi2,
-        score: p.score ?? move.score,
-        depth: p.depth ?? move.depth,
+        score: keepsBase ? move.score : (p.score ?? move.score),
+        depth: keepsBase ? move.depth : (p.depth ?? move.depth),
         count:
           p.count !== undefined || move.count !== undefined
             ? (p.count || 0) + (move.count || 0)
