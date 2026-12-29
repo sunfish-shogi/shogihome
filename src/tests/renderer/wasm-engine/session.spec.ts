@@ -73,6 +73,7 @@ function newHandlers(): USISessionHandlers {
     onUSICheckmateNotImplemented: vi.fn(),
     onUSICheckmateTimeout: vi.fn(),
     onUSINoMate: vi.fn(),
+    onUSIUnexpectedClose: vi.fn(),
     onUSIInfo: vi.fn(),
   };
 }
@@ -416,6 +417,25 @@ describe("wasm-engine/session", () => {
     env.transport.sent.length = 0;
     env.manager.gameover(sessionID, GameResult.WIN);
     expect(env.transport.sent).toEqual([]);
+  });
+
+  it("unexpectedClose", async () => {
+    const env = setup();
+    const promise = env.manager.setupPlayer(newEngine());
+    env.transport.receive("usiok");
+    const sessionID = await promise;
+    env.transport.close();
+    expect(env.handlers.onUSIUnexpectedClose).toBeCalledTimes(1);
+    expect(env.handlers.onUSIUnexpectedClose).toBeCalledWith(sessionID);
+  });
+
+  it("unexpectedClose/notNotifiedOnQuit", async () => {
+    const env = setup();
+    const promise = env.manager.setupPlayer(newEngine());
+    env.transport.receive("usiok");
+    env.manager.quit(await promise);
+    expect(env.transport.closed).toBeTruthy();
+    expect(env.handlers.onUSIUnexpectedClose).not.toBeCalled();
   });
 
   it("setupPlayer/timeout", async () => {

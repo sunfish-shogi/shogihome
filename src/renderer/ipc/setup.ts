@@ -10,6 +10,7 @@ import {
   onUSICheckmateTimeout,
   onUSIInfo,
   onUSINoMate,
+  onUSIUnexpectedClose,
 } from "@/renderer/players/usi.js";
 import { humanPlayer } from "@/renderer/players/human.js";
 import { bridge } from "@/renderer/ipc/api.js";
@@ -369,6 +370,7 @@ export function setup(): void {
   bridge.onUSICheckmateNotImplemented(onUSICheckmateNotImplemented);
   bridge.onUSICheckmateTimeout(onUSICheckmateTimeout);
   bridge.onUSINoMate(onUSINoMate);
+  bridge.onUSIUnexpectedClose(onUSIUnexpectedClose);
   bridge.onUSIInfo((sessionID: number, usi: string, json: string) => {
     const info = JSON.parse(json) as USIInfoCommand;
     onUSIInfo(sessionID, usi, info);

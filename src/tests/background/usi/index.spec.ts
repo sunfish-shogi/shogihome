@@ -40,6 +40,7 @@ const handlers = {
   onUSICheckmateNotImplemented: vi.fn(),
   onUSICheckmateTimeout: vi.fn(),
   onUSINoMate: vi.fn(),
+  onUSIUnexpectedClose: vi.fn(),
   onUSIInfo: vi.fn(),
   onUSIPonderInfo: vi.fn(),
   onEngineProcessStats: vi.fn(),
@@ -233,6 +234,41 @@ describe("background/usi/index", () => {
       hashUsageOver70PercentCount: 1,
       hashUsageOver90PercentCount: 1,
     });
+  });
+
+  it("unexpected close", async () => {
+    const setupPromise = setupPlayer(testUSIEngine, { timeoutSeconds: 10 });
+    getChildProcessHandler("receive")("usiok");
+    const sessionID = await setupPromise;
+    getChildProcessHandler("close")();
+    expect(handlers.onUSIUnexpectedClose).toBeCalledTimes(1);
+    expect(handlers.onUSIUnexpectedClose).toBeCalledWith(sessionID);
+  });
+
+  it("unexpected close/after process error", async () => {
+    // 終了を検知する前に、標準入力への書き込みなどでエラーが発生することがある。
+    const setupPromise = setupPlayer(testUSIEngine, { timeoutSeconds: 10 });
+    getChildProcessHandler("receive")("usiok");
+    const sessionID = await setupPromise;
+    getChildProcessHandler("error")(new Error("write EPIPE"));
+    getChildProcessHandler("close")();
+    expect(handlers.onUSIUnexpectedClose).toBeCalledTimes(1);
+    expect(handlers.onUSIUnexpectedClose).toBeCalledWith(sessionID);
+  });
+
+  it("unexpected close/not notified on quit", async () => {
+    const setupPromise = setupPlayer(testUSIEngine, { timeoutSeconds: 10 });
+    getChildProcessHandler("receive")("usiok");
+    quit(await setupPromise);
+    getChildProcessHandler("close")();
+    expect(handlers.onUSIUnexpectedClose).not.toBeCalled();
+  });
+
+  it("unexpected close/before usiok", async () => {
+    const setupPromise = setupPlayer(testUSIEngine, { timeoutSeconds: 10 });
+    getChildProcessHandler("close")();
+    await expect(setupPromise).rejects.toThrow();
+    expect(handlers.onUSIUnexpectedClose).not.toBeCalled();
   });
 
   it("go infinite", async () => {

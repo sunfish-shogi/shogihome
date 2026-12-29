@@ -1468,6 +1468,9 @@ setUSIHandlers({
   onUSINoMate(sessionID: number, usi: string): void {
     mainWindow.webContents.send(Renderer.USI_NO_MATE, sessionID, usi);
   },
+  onUSIUnexpectedClose(sessionID: number): void {
+    mainWindow.webContents.send(Renderer.USI_UNEXPECTED_CLOSE, sessionID);
+  },
   onUSIInfo(sessionID: number, usi: string, info: USIInfoCommand): void {
     mainWindow.webContents.send(Renderer.USI_INFO, sessionID, usi, JSON.stringify(info));
   },

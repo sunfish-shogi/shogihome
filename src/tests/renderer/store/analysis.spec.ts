@@ -703,6 +703,51 @@ describe("store/analysis", () => {
     expect(recordManager.record.current.comment).toBe("");
   });
 
+  it("abort-on-engine-closed-unexpectedly", async () => {
+    mockUSIPlayer.prototype.launch.mockResolvedValue();
+    mockUSIPlayer.prototype.readyNewGame.mockResolvedValue();
+    mockUSIPlayer.prototype.startResearch.mockResolvedValue();
+    mockUSIPlayer.prototype.close.mockResolvedValue();
+    const recordManager = new RecordManager();
+    recordManager.importRecord(
+      "position sfen lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1 moves 7g7f 3c3d 2g2f 8c8d",
+    );
+    const onFinish = vi.fn();
+    const onError = vi.fn();
+    const onAbort = vi.fn();
+    const manager = new AnalysisManager(recordManager)
+      .on("finish", onFinish)
+      .on("error", onError)
+      .on("abort", onAbort);
+    await manager.start({
+      ...baseAnalysisSettings,
+      startCriteria: { enableNumber: false, number: 0 },
+      endCriteria: { enableNumber: false, number: 0 },
+    });
+    vi.runOnlyPendingTimers();
+    manager.updateSearchInfo({ usi: lastStartResearchUSI(), score: 10 });
+    vi.runOnlyPendingTimers();
+    manager.updateSearchInfo({ usi: lastStartResearchUSI(), score: 20 });
+    vi.runOnlyPendingTimers();
+    expect(mockUSIPlayer.prototype.startResearch).toBeCalledTimes(3);
+    manager.updateSearchInfo({ usi: lastStartResearchUSI(), score: 30 });
+    // 3 局面目の探索中にエンジンが異常終了する。
+    const onUnexpectedClose = mockUSIPlayer.mock.calls[0][3] as () => void;
+    onUnexpectedClose();
+    onUnexpectedClose();
+    vi.runAllTimers();
+    expect(onAbort).toBeCalledTimes(1);
+    expect(onFinish).not.toBeCalled();
+    expect(onError).not.toBeCalled();
+    expect(mockUSIPlayer.prototype.startResearch).toBeCalledTimes(3);
+    expect(mockUSIPlayer.prototype.close).toBeCalledTimes(1);
+    // 解析済みの結果は残り、探索中だった局面には書き込まない。
+    recordManager.changePly(1);
+    expect(recordManager.record.current.comment).toContain("#評価値=20");
+    recordManager.changePly(2);
+    expect(recordManager.record.current.comment).toBe("");
+  });
+
   it("close-during-launch", async () => {
     // エンジンの起動 (launch) 完了前に close() が呼ばれても、起動したエンジンを放置しない。
     let resolveLaunch: () => void = () => {

@@ -131,6 +131,7 @@ export enum Renderer {
   USI_CHECKMATE_TIMEOUT = "usiCheckmateTimeout",
   USI_NO_MATE = "usiNoMate",
   USI_INFO = "usiInfo",
+  USI_UNEXPECTED_CLOSE = "usiUnexpectedClose",
   CSA_GAME_SUMMARY = "csaGameSummary",
   CSA_REJECT = "csaReject",
   CSA_START = "csaStart",

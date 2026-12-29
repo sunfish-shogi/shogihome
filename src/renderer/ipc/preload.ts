@@ -353,6 +353,11 @@ const api: Bridge = {
       callback(sessionID, usi);
     });
   },
+  onUSIUnexpectedClose(callback: (sessionID: number) => void): void {
+    ipcRenderer.on(Renderer.USI_UNEXPECTED_CLOSE, (_, sessionID) => {
+      callback(sessionID);
+    });
+  },
   onUSIInfo(callback: (sessionID: number, usi: string, json: string) => void): void {
     ipcRenderer.on(Renderer.USI_INFO, (_, sessionID, usi, json) => {
       callback(sessionID, usi, json);

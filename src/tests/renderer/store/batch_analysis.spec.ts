@@ -179,6 +179,37 @@ describe("store/batch_analysis", () => {
     expect(mockUSIPlayer.prototype.close).toBeCalledTimes(1);
   });
 
+  it("abort-on-engine-closed-unexpectedly", async () => {
+    setupUSIPlayerMock();
+    mockAPI.listRecordFiles.mockResolvedValue([
+      "/path/to/records/a.kifu",
+      "/path/to/records/b.kifu",
+      "/path/to/records/c.kifu",
+    ]);
+    mockAPI.openRecord.mockImplementation(async () => new TextEncoder().encode(sampleKIFU));
+    mockAPI.saveRecord.mockResolvedValue();
+    const onFinish = vi.fn();
+    const onError = vi.fn();
+    const manager = new BatchAnalysisManager(new RecordManager())
+      .on("finish", onFinish)
+      .on("error", onError);
+    // 2 ファイル目の探索中にエンジンが異常終了する。
+    mockUSIPlayer.prototype.startResearch.mockImplementation(async () => {
+      if (mockAPI.openRecord.mock.calls.length === 2) {
+        (mockUSIPlayer.mock.calls[0][3] as () => void)();
+      }
+    });
+    await manager.start(batchAnalysisSettings, analysisSettings);
+    await vi.runAllTimersAsync();
+    expect(onError).toBeCalledTimes(1);
+    expect(onFinish).toBeCalledTimes(1);
+    expect(onFinish).toBeCalledWith({ successTotal: 1, failedTotal: 0, skippedTotal: 0 });
+    // 解析途中のファイルは保存せず、次のファイルにも進まない。
+    expect(mockAPI.saveRecord).toBeCalledTimes(1);
+    expect(mockAPI.openRecord).toBeCalledTimes(2);
+    expect(mockUSIPlayer.prototype.close).toBeCalledTimes(1);
+  });
+
   it("failed-to-save", async () => {
     setupUSIPlayerMock();
     mockAPI.listRecordFiles.mockResolvedValue(["/path/to/records/a.kifu"]);

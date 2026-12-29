@@ -36,6 +36,8 @@ interface Handlers {
     launchTimeMs: number,
   ): void;
   sendPromptCommand(sessionID: number, command: Command): void;
+  // 起動完了後に、quit を要求していないのにエンジンが終了した場合に呼ばれる。
+  onUSIUnexpectedClose(sessionID: number): void;
   onUSIEngineRestart(sessionID: number, engineName: string, event: USIEngineRestartEvent): void;
 }
 
@@ -145,6 +147,7 @@ type Session = {
   createdMs: number;
   stats: USIEngineStatsEntry;
   statsTempData?: StatsTemporaryData;
+  quitRequested?: boolean;
 };
 
 let lastSessionID = 0;
@@ -338,11 +341,16 @@ export function setupPlayer(engine: USIEngine, options?: USIEngineLaunchOptions)
     : new EngineProcess(enginePath, sessionID, getUSILogger(), processOption);
   const session = newSession(process, engine);
   sessions.set(sessionID, session);
+  let launched = false;
   return new Promise<number>((resolve, reject) => {
     process
       .on("close", () => {
         updateStatsOnClose(sessionID);
         h?.onEngineProcessStats(sessionID, engine.uri, session.stats, session.createdMs);
+        // 起動完了前の終了は error イベントで Promise を reject して伝える。
+        if (launched && !session.quitRequested) {
+          h?.onUSIUnexpectedClose(sessionID);
+        }
         setTimeout(() => {
           sessions.delete(sessionID);
         }, sessionRemoveDelay);
@@ -374,6 +382,7 @@ export function setupPlayer(engine: USIEngine, options?: USIEngineLaunchOptions)
         updateStatsOnCheckMate(sessionID, mateTimeMs);
       })
       .on("usiok", () => {
+        launched = true;
         resolve(sessionID);
         updateStatsOnUSIOK(sessionID);
       })
@@ -498,11 +507,13 @@ export function quit(sessionID: number): void {
     return;
   }
   const session = getSession(sessionID);
+  session.quitRequested = true;
   session.process.quit();
 }
 
 export function quitAll(): void {
   sessions.forEach((session) => {
+    session.quitRequested = true;
     session.process.quit();
   });
 }

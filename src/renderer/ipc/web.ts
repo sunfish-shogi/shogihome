@@ -60,6 +60,7 @@ const usiHandlers: Partial<{
   onUSICheckmateNotImplemented: (sessionID: number) => void;
   onUSICheckmateTimeout: (sessionID: number, usi: string) => void;
   onUSINoMate: (sessionID: number, usi: string) => void;
+  onUSIUnexpectedClose: (sessionID: number) => void;
   onUSIInfo: (sessionID: number, usi: string, json: string) => void;
 }> = {};
 
@@ -83,6 +84,7 @@ const usiSessionHandlers: USISessionHandlers = {
     usiHandlers.onUSICheckmateNotImplemented?.(sessionID),
   onUSICheckmateTimeout: (sessionID, usi) => usiHandlers.onUSICheckmateTimeout?.(sessionID, usi),
   onUSINoMate: (sessionID, usi) => usiHandlers.onUSINoMate?.(sessionID, usi),
+  onUSIUnexpectedClose: (sessionID) => usiHandlers.onUSIUnexpectedClose?.(sessionID),
   onUSIInfo: (sessionID, usi, info: USIInfoCommand) =>
     usiHandlers.onUSIInfo?.(sessionID, usi, JSON.stringify(info)),
 };
@@ -611,6 +613,9 @@ export const webAPI: Bridge = {
   },
   onEnginePackageInstallProgress(): void {
     // 何もしない
+  },
+  onUSIUnexpectedClose(callback: (sessionID: number) => void): void {
+    usiHandlers.onUSIUnexpectedClose = callback;
   },
   onUSIInfo(callback: (sessionID: number, usi: string, json: string) => void): void {
     usiHandlers.onUSIInfo = callback;

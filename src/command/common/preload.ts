@@ -342,6 +342,9 @@ const bridge: Bridge = {
   onUSINoMate(): void {
     // Do Nothing
   },
+  onUSIUnexpectedClose(): void {
+    // Do Nothing
+  },
   onUSIInfo(): void {
     // Do Nothing
   },
