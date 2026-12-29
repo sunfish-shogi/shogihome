@@ -57,20 +57,31 @@ export class Clock {
     this.timerHandle = window.setInterval(() => {
       const lastTimeMs = this.timeMs;
       const lastByoyomi = this.byoyomi;
-      this._elapsedMs = Date.now() - this.timerStart;
-      const timeMs = this.lastTimeMs - this._elapsedMs;
-      if (timeMs >= 0) {
-        this._timeMs = timeMs;
-      } else {
-        this._timeMs = 0;
-        this._byoyomi = Math.max(Math.ceil((this.settings.byoyomi || 0) + timeMs / 1e3), 0);
-      }
+      this.updateTime();
       if (this.timeMs === 0 && this.byoyomi === 0) {
         this.timeout();
         return;
       }
       this.fireBeep(lastTimeMs, lastByoyomi);
     }, 100);
+  }
+
+  private updateTime(): void {
+    this._elapsedMs = Date.now() - this.timerStart;
+    const timeMs = this.lastTimeMs - this._elapsedMs;
+    if (timeMs >= 0) {
+      this._timeMs = timeMs;
+    } else {
+      this._timeMs = 0;
+      this._byoyomi = Math.max(Math.ceil((this.settings.byoyomi || 0) + timeMs / 1e3), 0);
+    }
+  }
+
+  // タイマーの間隔より細かい時間も反映するため、動作中なら止める直前に計算し直す。
+  private updateTimeIfRunning(): void {
+    if (this.timerHandle) {
+      this.updateTime();
+    }
   }
 
   private fireBeep(lastTimeMs: number, lastByoyomi: number): void {
@@ -110,12 +121,19 @@ export class Clock {
   }
 
   pause(): void {
+    this.updateTimeIfRunning();
     this.clearTimer();
   }
 
   stop(): void {
+    this.updateTimeIfRunning();
     this.clearTimer();
     this.incrementTime();
+  }
+
+  // 棋譜に記録した消費時間を、次の記録で重複させないために消す。
+  resetElapsedTime(): void {
+    this._elapsedMs = 0;
   }
 
   private timeout(): void {
