@@ -1,6 +1,7 @@
 import {
   GameSettings,
   JishogiRule,
+  TimeLimitSettings,
   normalizeGameSettings,
   defaultGameSettings,
   validateGameSettings,
@@ -115,6 +116,24 @@ describe("settings/game", () => {
       startPosition: "current",
       autoSaveDirectory: "/path/to/autosave/old",
     });
+  });
+
+  it("validateGameSettings/increment", () => {
+    const fischer = (timeSeconds: number, increment: number) => ({
+      timeSeconds,
+      byoyomi: 0,
+      increment,
+    });
+    const validate = (timeLimit: TimeLimitSettings, whiteTimeLimit?: TimeLimitSettings) =>
+      validateGameSettings({ ...baseGameSettings(), timeLimit, whiteTimeLimit })?.message;
+    const message = "持ち時間は1手ごとの増加時間以上にしてください。";
+    expect(validate(fischer(60, 59))).toBeUndefined();
+    expect(validate(fischer(60, 60))).toBeUndefined();
+    expect(validate(fischer(60, 61))).toBe(message);
+    // 後手だけ異なる設定
+    expect(validate(fischer(60, 10), fischer(60, 60))).toBeUndefined();
+    expect(validate(fischer(60, 10), fischer(60, 61))).toBe(message);
+    expect(validate(fischer(60, 61), fischer(60, 10))).toBe(message);
   });
 
   it("validateGameSettings/sfen-empty", () => {

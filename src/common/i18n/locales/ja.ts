@@ -882,6 +882,7 @@ export const ja: Texts = {
   pleaseEndActiveFeaturesBeforeOpenRecord: "棋譜を開くには現在利用している機能を終了してください。",
   bothTimeLimitAndByoyomiAreNotSet: "持ち時間と秒読みが両方とも0です。",
   canNotUseByoyomiWithFischer: "秒読みとフィッシャールールは併用できません。",
+  timeLimitMustNotBeLessThanIncrement: "持ち時間は1手ごとの増加時間以上にしてください。",
   repeatsMustBeOneIfHumanPlayerIncluded:
     "人が対局する場合、連続対局の回数は1以外を設定できません。",
   parallelismMustBeOneIfHumanPlayerIncluded:

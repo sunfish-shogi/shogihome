@@ -897,6 +897,7 @@ export const vi: Texts = {
     "Vui lòng đóng các tính năng đang chạy trước khi mở kỳ phổ.",
   bothTimeLimitAndByoyomiAreNotSet: "Thời gian và byoyomi chưa được đặt.",
   canNotUseByoyomiWithFischer: "Bạn không thể dùng byoyomi với chế độ Fischer.",
+  timeLimitMustNotBeLessThanIncrement: "持ち時間は1手ごとの増加時間以上にしてください。", // TODO: Translate
   repeatsMustBeOneIfHumanPlayerIncluded: "Nếu có người chơi, số lần lặp lại phải là 1.",
   parallelismMustBeOneIfHumanPlayerIncluded: "Nếu có người thi đấu, số ván song song phải là 1.",
   parallelismMustBeOneIfCurrentPositionIsUsed:

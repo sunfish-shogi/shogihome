@@ -877,6 +877,7 @@ export const zh_tw: Texts = {
   pleaseEndActiveFeaturesBeforeOpenRecord: "請關閉現正運行的功能再開啟棋譜。",
   bothTimeLimitAndByoyomiAreNotSet: "持時間與讀秒尚未設置。",
   canNotUseByoyomiWithFischer: "讀秒與 Fischer 選項無法同時併用。",
+  timeLimitMustNotBeLessThanIncrement: "持ち時間は1手ごとの増加時間以上にしてください。", // TODO: Translate
   repeatsMustBeOneIfHumanPlayerIncluded: "若要與人對局，連續對局次數僅能設為 1 。",
   parallelismMustBeOneIfHumanPlayerIncluded: "若要與人對局，並行數僅能設為 1。",
   parallelismMustBeOneIfCurrentPositionIsUsed: "若以目前局面為開始局面，並行數僅能設為 1。",

@@ -171,6 +171,15 @@ export function validateGameSettings(gameSettings: GameSettings): Error | undefi
   ) {
     return new Error(t.canNotUseByoyomiWithFischer);
   }
+  // USI では加算後の時間から加算分を引いた値を btime, wtime に指定する。
+  // 初手は加算前なので、持ち時間が加算時間より短いとエンジンに負の値を送ることになる。
+  if (
+    [gameSettings.timeLimit, gameSettings.whiteTimeLimit].some(
+      (timeLimit) => timeLimit && timeLimit.timeSeconds < timeLimit.increment,
+    )
+  ) {
+    return new Error(t.timeLimitMustNotBeLessThanIncrement);
+  }
   if (gameSettings.repeat < 1) {
     return new Error("The number of repeats must be positive.");
   }
