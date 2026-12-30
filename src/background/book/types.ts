@@ -61,6 +61,14 @@ export type BookEntry = {
 
 export type BookEntryType = "normal" | "patch";
 
+// 出現回数の多い順に並べ替える。同じ回数の指し手は元の順序を保つ。
+export function sortMovesByCount(moves: BookMove[]): void {
+  moves.sort((a, b) => (b.count || 0) - (a.count || 0));
+}
+
+// 元のファイルのエントリーに差分を統合する。
+// 差分 (type: "patch") は棋譜の取り込みだけで作られ、元のファイルの指し手を含まない。
+// そのため、局面の全ての指し手の並べ替えはここで行う。
 export function mergeBookEntries(
   base: BookEntry | undefined,
   patch: BookEntry | undefined,
@@ -114,6 +122,7 @@ export function mergeBookEntries(
       moves.push(move);
     }
   }
+  sortMovesByCount(moves);
 
   return {
     type: "normal",

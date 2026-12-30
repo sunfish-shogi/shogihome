@@ -184,7 +184,7 @@ describe.each(backends)("background/book SBK (backend=%s)", (backend) => {
     const { session } = await openBookAsNewSession(out("imported.sbk"), { backend });
     try {
       const initial = await searchBookEntry(session, initialSfen);
-      expect(initial?.moves.map((m) => m.usi)).toEqual(["7g7f", "2g2f", "2h7h", "5g5f", "1g1f"]);
+      expect(initial?.moves.map((m) => m.usi)).toEqual(["2g2f", "7g7f", "5g5f", "2h7h", "1g1f"]);
       const reloaded = await searchBookEntry(session, after76);
       expect(reloaded?.moves.map((m) => m.usi)).toEqual(child?.moves.map((m) => m.usi));
     } finally {

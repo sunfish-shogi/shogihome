@@ -12,7 +12,15 @@ import {
   defaultBookSession,
 } from "@/common/book.js";
 import { getAppLogger } from "@/background/log.js";
-import { AperyBook, Book, BookEntry, mergeBookEntries, SbkBook, YaneBook } from "./types.js";
+import {
+  AperyBook,
+  Book,
+  BookEntry,
+  mergeBookEntries,
+  SbkBook,
+  sortMovesByCount,
+  YaneBook,
+} from "./types.js";
 import {
   loadYaneuraOuBook,
   mergeYaneuraOuBook,
@@ -1359,7 +1367,8 @@ function updateBookMovePatch(book: BookHandle, sfen: string, move: BookMove) {
       book.entries.set(hash, entry);
     }
   }
-  entry.moves.sort((a, b) => (b.count || 0) - (a.count || 0));
+  // 差分の場合、元のファイルの指し手を含めた並べ替えは統合する時 (mergeBookEntries) に行う
+  sortMovesByCount(entry.moves);
   book.saved = false;
 }
 
