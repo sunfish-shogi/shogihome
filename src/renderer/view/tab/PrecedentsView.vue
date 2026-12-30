@@ -418,8 +418,11 @@ button span {
 }
 .list-header {
   flex: none;
-  height: 16px;
-  align-items: center;
+  box-sizing: border-box;
+  height: 18px;
+  line-height: 18px;
+  margin-top: 3px;
+  border-bottom: 1px solid var(--text-separator-color);
 }
 .list {
   /* 残りの高さに収め、はみ出した分はこの中でスクロールする */
@@ -434,7 +437,9 @@ button span {
   position: absolute;
   left: 0;
   right: 0;
-  align-items: center;
+  box-sizing: border-box;
+  line-height: 23px;
+  border-bottom: 1px dashed var(--text-dashed-separator-color);
   cursor: pointer;
 }
 .list-item:hover {
