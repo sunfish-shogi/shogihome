@@ -23,6 +23,8 @@ type RecordIndexWasmExports = {
 /** 棋譜の形式 (Rust 側の FORMAT_* と同じ値) */
 export enum RecordIndexFormat {
   KIF = 1,
+  KI2 = 2,
+  CSA = 3,
 }
 
 /** 結果 (Rust 側の GameResult と同じ値) */

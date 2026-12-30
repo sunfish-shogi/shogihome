@@ -42,6 +42,8 @@ export type CommitChange = {
   errors?: ManifestError[];
   /** 置き換えるディレクトリの mtime の表 (スキャンが完了したときだけ渡す) */
   directories?: Record<string, string>;
+  /** スキャンの対象にした拡張子 (スキャンが完了したときだけ渡す) */
+  scannedExtensions?: string[];
   lastScanTime?: number;
   lastFullScanTime?: number;
   /** マニフェストから外すセグメント (統合した元のセグメント) */
@@ -508,6 +510,9 @@ export class RootIndex implements IndexView {
     }
     if (change.directories) {
       manifest.directories = change.directories;
+    }
+    if (change.scannedExtensions) {
+      manifest.scannedExtensions = change.scannedExtensions;
     }
     if (change.lastScanTime !== undefined) {
       manifest.lastScanTime = change.lastScanTime;

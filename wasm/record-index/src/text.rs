@@ -62,3 +62,8 @@ pub fn char_to_piece_type(c: char) -> Option<u8> {
 pub fn js_trim(s: &str) -> &str {
     s.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
 }
+
+/// 全ての空白文字を取り除く (JavaScript の `/[\s\u3000]/g` に相当する)。
+pub fn remove_spaces(s: &str) -> String {
+    s.chars().filter(|&c| !c.is_whitespace() && c != '\u{feff}').collect()
+}

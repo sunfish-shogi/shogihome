@@ -13,6 +13,9 @@ export const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const FORMATS: Record<string, { file: RecordFileFormat; index: RecordIndexFormat }> = {
   ".kif": { file: RecordFileFormat.KIF, index: RecordIndexFormat.KIF },
   ".kifu": { file: RecordFileFormat.KIFU, index: RecordIndexFormat.KIF },
+  ".ki2": { file: RecordFileFormat.KI2, index: RecordIndexFormat.KI2 },
+  ".ki2u": { file: RecordFileFormat.KI2U, index: RecordIndexFormat.KI2 },
+  ".csa": { file: RecordFileFormat.CSA, index: RecordIndexFormat.CSA },
 };
 
 export const SUPPORTED_EXTENSIONS = Object.keys(FORMATS);

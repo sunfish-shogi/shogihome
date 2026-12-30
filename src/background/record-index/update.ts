@@ -33,7 +33,10 @@ export type UpdateOptions = {
   /** 同時に読み込むファイルの数。関数の場合は更新の途中でも変えられる (エンジンを使い始めた場合など) */
   concurrency: number | (() => number);
   extensions: string[];
-  /** 簡易スキャン (前回からディレクトリの mtime が変わっていないディレクトリを列挙しない) */
+  /**
+   * 簡易スキャン (前回からディレクトリの mtime が変わっていないディレクトリを列挙しない)。
+   * 対象の拡張子が前回のスキャンと違う場合は、完全スキャンになる。
+   */
   quick: boolean;
   /**
    * 指定した場合は、スキャンをせずにこれらのファイルだけを更新する (保存時の通知)。
@@ -252,6 +255,11 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
   const now = options.now ?? Date.now;
   const result: UpdateResult = { added: 0, removed: 0, errors: 0 };
   const errors: ManifestError[] = [];
+  const scannedExtensions = [...options.extensions].sort();
+  // 対象の拡張子が前回のスキャンから変わった場合 (アプリの更新で対応形式が増えた場合など) は、
+  // mtime が変わっていないディレクトリにも新しく対象になったファイルがあり得るため、完全スキャンにする
+  const extensionsChanged = !isSameArray(scannedExtensions, index.manifest.scannedExtensions ?? []);
+  const quick = options.quick && !extensionsChanged;
   /**
    * 読み込みに失敗したファイルの、置き換える古い棋譜の gameId。
    * エラーの一覧はスキャンが完了したときだけ保存するため、古い棋譜もそのときまで無効にしない
@@ -365,8 +373,9 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
       // エラーとディレクトリの表は、スキャンが完了したときだけ置き換える
       errors: completed ? errors : undefined,
       directories: completed ? directories : undefined,
+      scannedExtensions: completed ? scannedExtensions : undefined,
       lastScanTime: completed ? now() : undefined,
-      lastFullScanTime: completed && !options.quick ? now() : undefined,
+      lastFullScanTime: completed && !quick ? now() : undefined,
     });
     if (canceled) {
       throw new ScanCanceledError();
@@ -396,7 +405,9 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
       // 読めなかったディレクトリ (一時的なエラーの場合もある) は、その下も含めて前回の内容を残す
       for (const [relDir, mtimeNs] of Object.entries(index.manifest.directories)) {
         if (isSameOrUnder(relDir, dir.relDir)) {
-          directories[relDir] = mtimeNs;
+          // 対象の拡張子が変わった場合は、その下のディレクトリも新しい拡張子では調べていないため、
+          // 読めるようになったときに mtime によらず列挙する
+          directories[relDir] = extensionsChanged ? UNAVAILABLE_DIRECTORY_MTIME : mtimeNs;
         }
       }
       // 読めなかったディレクトリ自身は、どの mtime とも一致しない値で記録し、次の簡易スキャンで必ず列挙する
@@ -490,7 +501,7 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
     try {
       for await (const dir of scanRoot(options.rootPath, {
         extensions: options.extensions,
-        previousDirectories: options.quick ? index.manifest.directories : undefined,
+        previousDirectories: quick ? index.manifest.directories : undefined,
         forceDirectories: forceDirectories(),
         isCanceled: options.isCanceled,
       })) {
@@ -512,6 +523,10 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
     await flush(true);
     return result;
   }
+}
+
+function isSameArray(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
 }
 
 /** ディレクトリの表で、読めなかったディレクトリに記録する値 (実際の mtime とは一致しない) */

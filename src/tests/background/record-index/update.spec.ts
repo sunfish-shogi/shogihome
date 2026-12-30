@@ -114,7 +114,7 @@ describe("record-index/update", () => {
     writeFile(dirs.root, "sub/deep/d.kif", kif(2, 2));
     writeFile(dirs.root, "sub-x/e.kif", kif(0, 2));
     writeFile(dirs.root, "broken.kif", "   1 ７六歩(78)\n");
-    writeFile(dirs.root, "ignored.csa", "PI\n+\n+7776FU\n");
+    writeFile(dirs.root, "ignored.jkf", "{}");
     writeFile(dirs.root, ".hidden/f.kif", kif(0, 0));
     const { index, reset } = RootIndex.open(dirs.index, versions);
     expect(reset).toBe(false);
@@ -237,6 +237,85 @@ describe("record-index/update", () => {
       const full = await updateRoot(options(dirs.root, index));
       expect(full).toEqual({ added: 1, removed: 1, errors: 0 });
       expect(index.manifest.lastFullScanTime).toBeDefined();
+    } finally {
+      index.close();
+    }
+  });
+
+  it("KI2 and CSA files", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "a.ki2", "▲７六歩    △３四歩\n");
+    writeFile(dirs.root, "b.KI2U", "▲７六歩\nまで1手で先手の勝ち\n");
+    writeFile(dirs.root, "c.csa", "V2.2\nPI\n+\n+7776FU\n%TORYO\n");
+    writeFile(dirs.root, "broken.csa", "PI\n+\n+7776GI\n");
+    const { index } = RootIndex.open(dirs.index, versions);
+    try {
+      const result = await updateRoot(options(dirs.root, index));
+      expect(result).toEqual({ added: 3, removed: 0, errors: 1 });
+      expect(searchPaths(index, AFTER_7G7F)).toEqual(["a.ki2", "b.KI2U", "c.csa"]);
+    } finally {
+      index.close();
+    }
+  });
+
+  it("quick scan finds files of newly supported formats in unchanged directories", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "sub/a.kif", kif(0, 0));
+    writeFile(dirs.root, "sub/b.csa", "PI\n+\n+7776FU\n");
+    const { index } = RootIndex.open(dirs.index, versions);
+    try {
+      // CSA に対応していないバージョンで作ったインデクス
+      await updateRoot(options(dirs.root, index, { extensions: [".kif", ".kifu"] }));
+      expect(indexedPaths(index)).toEqual(["sub/a.kif"]);
+      const quick = { quick: true };
+      // 通知されたファイルだけの更新では、スキャン済みとして扱わない
+      writeFile(dirs.root, "sub/a.kif", kif(0, 1));
+      await updateRoot(options(dirs.root, index, { ...quick, files: new Set(["sub/a.kif"]) }));
+      const result = await updateRoot(options(dirs.root, index, quick));
+      expect(result).toEqual({ added: 1, removed: 0, errors: 0 });
+      expect(indexedPaths(index).sort()).toEqual(["sub/a.kif", "sub/b.csa"]);
+      // 2 回目からは通常の簡易スキャンに戻る
+      const { lastFullScanTime } = index.manifest;
+      const again = await updateRoot(options(dirs.root, index, { ...quick, now: () => 1 }));
+      expect(again).toEqual({ added: 0, removed: 0, errors: 0 });
+      expect(index.manifest.lastFullScanTime).toBe(lastFullScanTime);
+      expect(index.manifest.lastScanTime).toBe(1);
+    } finally {
+      index.close();
+    }
+  });
+
+  it("newly supported formats are found under directories that could not be read", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "d/sub/a.kif", kif(0, 0));
+    writeFile(dirs.root, "d/sub/b.csa", "PI\n+\n+7776FU\n");
+    const { index } = RootIndex.open(dirs.index, versions);
+    try {
+      await updateRoot(options(dirs.root, index, { extensions: [".kif", ".kifu"] }));
+      // 対応形式が増えた後の最初と次のスキャンで、親ディレクトリが読めない
+      const target = resolveRelPath(dirs.root, "d");
+      const original = fs.promises.readdir;
+      const spy = vi.spyOn(fs.promises, "readdir").mockImplementation(((
+        p: fs.PathLike,
+        ...args: unknown[]
+      ) => {
+        if (path.resolve(p.toString()) === path.resolve(target)) {
+          return Promise.reject(Object.assign(new Error("EACCES"), { code: "EACCES" }));
+        }
+        return (original as (...a: unknown[]) => unknown)(p, ...args);
+      }) as typeof original);
+      try {
+        await updateRoot(options(dirs.root, index, { quick: true }));
+        await updateRoot(options(dirs.root, index, { quick: true }));
+      } finally {
+        spy.mockRestore();
+      }
+      expect(indexedPaths(index)).toEqual(["d/sub/a.kif"]);
+      // 読めるようになれば、簡易スキャンで拾える
+      const result = await updateRoot(options(dirs.root, index, { quick: true }));
+      expect(result).toEqual({ added: 1, removed: 0, errors: 0 });
+      expect(indexedPaths(index).sort()).toEqual(["d/sub/a.kif", "d/sub/b.csa"]);
+      expect(Object.values(index.manifest.directories)).not.toContain("unavailable");
     } finally {
       index.close();
     }
@@ -680,10 +759,10 @@ describe("record-index/update", () => {
 
       // スキャンの対象にならないファイルは無視する
       const { generation } = index.manifest;
-      writeFile(dirs.root, "a.csa", "PI\n+\n");
+      writeFile(dirs.root, "a.jkf", "{}");
       writeFile(dirs.root, ".git/x.kif", kif(0, 0));
       writeFile(path.dirname(dirs.root), "outside.kif", kif(0, 0));
-      expect(await update("a.csa", ".git/x.kif", "../outside.kif", "none.kif")).toEqual({
+      expect(await update("a.jkf", ".git/x.kif", "../outside.kif", "none.kif")).toEqual({
         added: 0,
         removed: 0,
         errors: 0,

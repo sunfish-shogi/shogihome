@@ -4,7 +4,9 @@
 //! JavaScript からは src/background/record-index/wasm.ts のラッパーを通して使う。
 //! 仕様は specs/record-index.md を参照。
 
+pub mod csa;
 pub mod game;
+pub mod ki2;
 pub mod kif;
 pub mod record;
 pub mod text;
@@ -16,6 +18,8 @@ use std::cell::RefCell;
 
 /// 棋譜の形式 (record_index の format 引数)
 pub const FORMAT_KIF: u32 = 1;
+pub const FORMAT_KI2: u32 = 2;
+pub const FORMAT_CSA: u32 = 3;
 
 /// パーサーのバージョン。読み込みの規則を変えたら上げる (specs/record-index.md の「形式とパーサーのバージョン」)。
 pub const PARSER_VERSION: u32 = 1;
@@ -109,6 +113,8 @@ pub extern "C" fn ri_zobrist_version() -> u32 {
 pub fn import(format: u32, text: &str) -> Result<Game, String> {
     match format {
         FORMAT_KIF => kif::import_kif(text),
+        FORMAT_KI2 => kif::import_ki2(text),
+        FORMAT_CSA => csa::import_csa(text),
         _ => Err(format!("unsupported format: {}", format)),
     }
 }
