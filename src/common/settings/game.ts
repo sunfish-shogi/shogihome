@@ -251,5 +251,8 @@ export function validateGameSettingsForWeb(gameSettings: GameSettings): Error | 
   if (gameSettings.enableAutoSave) {
     return new Error("自動保存はWeb版で利用できません。");
   }
+  if (gameSettings.restartEngineOnCrash) {
+    return new Error("エンジン異常終了時の復旧はWeb版で利用できません。");
+  }
   return;
 }
