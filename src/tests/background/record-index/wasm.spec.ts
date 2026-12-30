@@ -4,8 +4,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
+  exportCSA,
+  exportKI2,
   exportKIF,
   ImmutablePosition,
+  importCSA,
+  importKI2,
   importKIF,
   InitialPositionSFEN,
   Move,
@@ -30,9 +34,34 @@ import {
 
 const wasm = new RecordIndexWasm(getRecordIndexWasmPath());
 
+const importers = {
+  [RecordIndexFormat.KIF]: importKIF,
+  [RecordIndexFormat.KI2]: importKI2,
+  [RecordIndexFormat.CSA]: importCSA,
+};
+
+/** 終局の手の種類と nextMove の値の対応 (Rust 側の SpecialType と同じ) */
+const specialMoveCodes: { [type: string]: number } = {
+  [SpecialMoveType.INTERRUPT]: 1,
+  [SpecialMoveType.RESIGN]: 2,
+  [SpecialMoveType.MAX_MOVES]: 3,
+  [SpecialMoveType.IMPASS]: 4,
+  [SpecialMoveType.DRAW]: 5,
+  [SpecialMoveType.REPETITION_DRAW]: 6,
+  [SpecialMoveType.MATE]: 7,
+  [SpecialMoveType.NO_MATE]: 8,
+  [SpecialMoveType.TIMEOUT]: 9,
+  [SpecialMoveType.FOUL_WIN]: 10,
+  [SpecialMoveType.FOUL_LOSE]: 11,
+  [SpecialMoveType.ENTERING_OF_KING]: 12,
+  [SpecialMoveType.WIN_BY_DEFAULT]: 13,
+  [SpecialMoveType.LOSE_BY_DEFAULT]: 14,
+  [SpecialMoveType.TRY]: 15,
+};
+
 /** tsshogi で読み込んだ本譜の局面 (SFEN の手数を 1 にしたもの) */
-function mainlineByTsshogi(text: string): string[] | Error {
-  const record = importKIF(text);
+function mainlineByTsshogi(text: string, format: RecordIndexFormat): string[] | Error {
+  const record = importers[format](text);
   if (record instanceof Error) {
     return record;
   }
@@ -47,9 +76,22 @@ function mainlineByTsshogi(text: string): string[] | Error {
   return sfens;
 }
 
-function expectSameMainline(text: string, name: string) {
-  const expected = mainlineByTsshogi(text);
-  const actual = wasm.debugPositions(RecordIndexFormat.KIF, text);
+/** tsshogi で読み込んだ本譜の最後の手の nextMove。局面の重複で省かれる場合は確かめない。 */
+function endingByTsshogi(text: string, format: RecordIndexFormat): number {
+  const record = importers[format](text) as Record;
+  record.goto(0);
+  while (record.goForward()) {
+    const move = record.current.move;
+    if (!(move instanceof Move)) {
+      return NEXT_MOVE_SPECIAL | (specialMoveCodes[move.type] ?? 0);
+    }
+  }
+  return NEXT_MOVE_NONE;
+}
+
+function expectSameMainline(text: string, name: string, format = RecordIndexFormat.KIF) {
+  const expected = mainlineByTsshogi(text, format);
+  const actual = wasm.debugPositions(format, text);
   if (expected instanceof Error) {
     expect(actual, `${name}: tsshogi failed with ${expected.message}`).toBeInstanceOf(Error);
     return;
@@ -58,6 +100,13 @@ function expectSameMainline(text: string, name: string) {
     throw new Error(`${name}: ${actual.message}`);
   }
   expect(actual, name).toEqual(expected);
+  const game = wasm.indexRecord(format, text);
+  if (game instanceof Error) {
+    throw new Error(`${name}: ${game.message}`);
+  }
+  if (game.plies.at(-1) === expected.length - 1) {
+    expect(game.nextMoves.at(-1), name).toBe(endingByTsshogi(text, format));
+  }
 }
 
 function listFiles(dir: string, extensions: string[]): string[] {
@@ -171,14 +220,21 @@ describe("record-index/wasm", () => {
 
   it("same mainline as tsshogi: test data files", () => {
     const dir = "src/tests/testdata";
-    const files = listFiles(dir, [".kif", ".kifu"]);
-    expect(files.length).toBeGreaterThan(10);
-    for (const file of files) {
-      const format = path.extname(file).toLowerCase() as RecordFileFormat;
-      const data = fs.readFileSync(path.join(dir, file));
-      const text = decodeRecordFileContent(data, format, { autoDetect: true });
-      expectSameMainline(text, file);
-      expectSameMainline(text.replaceAll("\n", "\r\n"), `${file} (CRLF)`);
+    const targets = [
+      { format: RecordIndexFormat.KIF, extensions: [".kif", ".kifu"] },
+      { format: RecordIndexFormat.KI2, extensions: [".ki2", ".ki2u"] },
+      { format: RecordIndexFormat.CSA, extensions: [".csa"] },
+    ];
+    for (const { format, extensions } of targets) {
+      const files = listFiles(dir, extensions);
+      expect(files.length).toBeGreaterThan(8);
+      for (const file of files) {
+        const fileFormat = path.extname(file).toLowerCase() as RecordFileFormat;
+        const data = fs.readFileSync(path.join(dir, file));
+        const text = decodeRecordFileContent(data, fileFormat, { autoDetect: true });
+        expectSameMainline(text, file, format);
+        expectSameMainline(text.replaceAll("\n", "\r\n"), `${file} (CRLF)`, format);
+      }
     }
   });
 
@@ -195,6 +251,194 @@ describe("record-index/wasm", () => {
       const record = createRandomRecord(random, initialPositions[i % initialPositions.length]);
       const kif = exportKIF(record, {});
       expectSameMainline(kif, `random record #${i}`);
+      const ki2 = exportKI2(record, {});
+      expect(importKI2(ki2)).toBeInstanceOf(Record);
+      expectSameMainline(ki2, `random record #${i} (KI2)`, RecordIndexFormat.KI2);
+      for (const v3 of [undefined, { milliseconds: true }]) {
+        const csa = exportCSA(record, { v3 });
+        expect(importCSA(csa)).toBeInstanceOf(Record);
+        expectSameMainline(csa, `random record #${i} (CSA)`, RecordIndexFormat.CSA);
+      }
+    }
+  });
+
+  it("same mainline as tsshogi: relative notations of KI2", () => {
+    // 同じ種類の駒を並べた局面で、全ての相対表記の解釈 (エラーになる場合を含む) を比べる
+    const random = createRandom(2);
+    const pieces = ["金", "銀", "と", "成銀", "桂", "香", "飛", "角", "馬", "龍", "王", "歩"];
+    const boardNames: { [name: string]: string } = { 成銀: "全", 王: "玉" };
+    let resolved = 0;
+    for (let i = 0; i < 240; i++) {
+      const piece = pieces[i % pieces.length];
+      const white = random(2) === 1;
+      const count = piece === "馬" || piece === "龍" ? 2 : 2 + random(4);
+      const cells = Array.from({ length: 81 }, () => " ・");
+      // 移動先は中央の 5五 とし、周囲の 5×5 マスに置く
+      for (let n = 0; n < count; n++) {
+        const index = (2 + random(5)) * 9 + 2 + random(5);
+        if (index !== 40) {
+          cells[index] = (white ? "v" : " ") + (boardNames[piece] || piece);
+        }
+      }
+      const ranks = "一二三四五六七八九";
+      let header = `${white ? "後手" : "先手"}の持駒：${random(2) && !boardNames[piece] && !"と馬龍".includes(piece) ? piece : "なし"}\n`;
+      for (let y = 0; y < 9; y++) {
+        header += `|${cells.slice(y * 9, y * 9 + 9).join("")}|${ranks[y]}\n`;
+      }
+      header += white ? "後手番\n" : "先手番\n";
+      for (const horizontal of ["", "左", "直", "右"]) {
+        for (const vertical of ["", "引", "寄", "上", "行"]) {
+          for (const suffix of ["", "成", "不成", "打"]) {
+            const text = `${header}▲５五${piece}${horizontal}${vertical}${suffix}\n`;
+            expectSameMainline(text, text, RecordIndexFormat.KI2);
+            resolved += importKI2(text) instanceof Error ? 0 : 1;
+          }
+        }
+      }
+    }
+    expect(resolved).toBeGreaterThan(1000);
+  });
+
+  it("same mainline as tsshogi: dialects of KI2", () => {
+    const cases = [
+      // 記号の種類、空白の有無、1 行に 1 手
+      "▲７六歩△３四歩▲２六歩\n",
+      "　▲７六歩\n ▽３四歩\n☗２六歩　☖８四歩\n▼２五歩\n",
+      // 数字の種類
+      "▲76歩 △３4歩 ▲二六歩\n",
+      // 「同」の後の空白と、行をまたぐ「同」
+      "▲７六歩 △３四歩 ▲２二角成\n△同　銀\n",
+      "▲７六歩 △３四歩 ▲２二角成 △同銀 ▲５五角打 △５二金右 ▲２二角成\n",
+      // 移動元を書く古い表記
+      "▲５八金(49) △５二金(61)\n",
+      "▲５八金(55)\n",
+      // 駒台に無い駒を打つ指し手と、持ち駒になれない駒
+      "▲５五歩打\n",
+      "▲５五と\n",
+      "▲５五銀\n",
+      // 末尾の余分な文字
+      "▲７六歩!? △３四歩（疑問手）\n",
+      // 指し手と同列に書かれた終局の手
+      "▲７六歩 △３四歩 ▲投了\nまで2手で後手の勝ち\n",
+      "▲７六歩 △千日手 ▲２六歩\n▲２六歩\n",
+      // 終局
+      ...[
+        "まで1手で先手の勝ち",
+        "まで、1手で先手の勝ち",
+        "まで1手で時間切れにより先手の勝ち",
+        "まで1手で後手の反則勝ち",
+        "まで1手で後手の反則負け",
+        "まで1手で後手の入玉勝ち",
+        "まで1手で千日手",
+        "まで1手で持将棋",
+        "まで1手で中断",
+        "まで1手で詰み",
+        "まで 不戦敗",
+        "まで1手で最大手数",
+        "まで",
+      ].map((ending) => `▲７六歩\n${ending}\n`),
+      "まで0手で中断\n",
+      // 終局の後の指し手は分岐になる
+      "▲７六歩\nまで1手で中断\n△３四歩\n",
+      // 変化
+      "▲７六歩 △３四歩\n\n変化：1手\n▲２六歩\n変化：2手\n△８四歩\n",
+      "▲７六歩 △３四歩\n　変化: 　 2手\n△８四歩\n",
+      // 終局の手の次の手数からの変化
+      "▲７六歩\nまで1手で中断\n変化：3手\n△３四歩\n",
+      "変化：3手\n▲７六歩\n",
+      // 手合割と盤面
+      "手合割：香落ち\n△３四歩 ▲７六歩\n",
+      "手合割：その他\n後手の持駒：歩二\n先手の持駒：金\n▲５五金\n△５四歩\n",
+      // エラー
+      "▲５八金\n",
+      "▲同歩\n",
+      "▲７五歩\n",
+      "▲７六\n",
+      "▲\n",
+      "   1 ７六歩(77)\n",
+      "▲７六歩\n変化：3手\n",
+      "▲７六歩\n変化：0手\n",
+      "▲７六歩\n変化：99999999999999999999手\n",
+      "▲７六歩\n変化：手\n",
+      "▲７六歩\n手合割：平手\n",
+      "",
+    ];
+    for (const [i, ki2] of cases.entries()) {
+      expectSameMainline(ki2, `case #${i}: ${JSON.stringify(ki2)}`, RecordIndexFormat.KI2);
+    }
+  });
+
+  it("same mainline as tsshogi: dialects of CSA", () => {
+    const moves = "+\n+7776FU\n-3334FU\n";
+    const cases = [
+      `V2.2\nPI\n${moves}`,
+      `PI82HI22KA\n-\n-5142OU\n`,
+      // カンマ区切り
+      "PI,+,+7776FU,T12,-3334FU,T3,%TORYO",
+      "'comment,+\nN+A,-\n$EVENT:X,-\nPI\n+\n+7776FU\n'comment,-3334FU\n",
+      // 段ごとの盤面 (空白がまとめられたものを含む)
+      "P1-KY-KE-GI-KI-OU-KI-GI-KE-KY\nP2 * -HI *  *  *  *  * -KA * \nP3 *  * -FU\n" + moves,
+      "P1-KY-KE-GI-KI-OU-KI-GI-KE-KY\nP2 * -HI * * * * * -KA *\nP7+FU+FU+FU+FU+FU+FU+FU+FU+FU\n+\n+7776FU\n",
+      "P5 *  *  *  * +XX *  *  *  * \n+\n",
+      // 駒別の配置と持ち駒
+      "P-51OU\nP+59OU00HI00KA00KI\nP-00AL\n+\n+0052KI\n",
+      "P-51OU11NY\nP+59OU28RY\nP+00AL\n-\n-5161OU\n",
+      "PI\nP+00FU00FU00OU\nP-05FU50KI\n+\n+0055FU\n",
+      "P+55FU5\n+\n+5554FU\n",
+      "P+55XX\n+\n",
+      // PI の後の上書きと、PI の不正な引数 (行全体が無視される)
+      "P+55FU\nPI\nP-55FU\n+\n+7776FU\n",
+      "PI82H\n+\n",
+      // 不成と成り、成駒の移動
+      "PI\n+\n+7776FU\n-3334FU\n+8822KA\n-3122GI\n",
+      "PI\n+\n+7776FU\n-3334FU\n+8822UM\n-8242HI\n+2231UM\n",
+      // 手番の行が複数あるもの
+      `PI\n${moves}+\n+2726FU\n`,
+      // 終局の手
+      ...[
+        "CHUDAN",
+        "TORYO",
+        "MAX_MOVES",
+        "JISHOGI",
+        "HIKIWAKE",
+        "SENNICHITE",
+        "TSUMI",
+        "FUZUMI",
+        "TIME_UP",
+        "ILLEGAL_MOVE",
+        "+ILLEGAL_ACTION",
+        "-ILLEGAL_ACTION",
+        "KACHI",
+        "MATTA",
+        "ERROR",
+        "UNKNOWN",
+        "TORYO ",
+      ].flatMap((name) => [`PI\n+\n%${name}\n`, `PI\n+\n+7776FU\n%${name}\nT1\n`]),
+      "PI\n+\n+7776FU\n%CHUDAN\n-3334FU\n",
+      // 末尾の棋譜情報
+      `PI\n${moves}%TORYO\n$END_TIME:2024/05/01 11:00:00\nP+55FU\n`,
+      // 複数の棋譜
+      `PI\n${moves}/\nPI\n+\n+2726FU\n`,
+      `PI\n${moves}/`,
+      `/\nPI\n${moves}`,
+      // V3
+      `'CSA encoding=UTF-8\nV3.0\n$TIME:600+10+0\nPI\n+\n+7776FU\nT1.234\n`,
+      // 指し手が無いもの
+      "PI\n",
+      "N+A\n",
+      "",
+      // エラー
+      "PI\n+7776FU\n",
+      "PI\nT1\n",
+      "PI\n%TORYO\n",
+      "PI\n+\n-3334FU\n",
+      "PI\n+\n+7776XX\n",
+      "PI\n+\n+7776GI\n",
+      "PI\n+\n+5554FU\n",
+      "PI\n+\n+7776FU\n+2726FU\n",
+    ];
+    for (const [i, csa] of cases.entries()) {
+      expectSameMainline(csa, `case #${i}: ${JSON.stringify(csa)}`, RecordIndexFormat.CSA);
     }
   });
 
@@ -301,6 +545,26 @@ describe("record-index/wasm", () => {
     }
     expect(Array.from(noMoves.plies)).toEqual([0]);
     expect(noMoves.nextMoves[0]).toBe(NEXT_MOVE_NONE);
+  });
+
+  it("indexRecord: metadata of KI2 and CSA", () => {
+    const ki2 = wasm.indexRecord(
+      RecordIndexFormat.KI2,
+      "開始日時：2024/05/01\n棋戦：テスト棋戦\n先手：A\n後手：B\n▲７六歩\nまで1手で先手の勝ち\n",
+    );
+    const csa = wasm.indexRecord(
+      RecordIndexFormat.CSA,
+      "N+A\nN-B\n$EVENT:テスト棋戦\n$START_TIME:2024/05/01\nPI\n+\n+7776FU\n%TORYO\n",
+    );
+    expect(ki2).toMatchObject({
+      result: IndexedGameResult.BLACK_WIN,
+      date: 19844,
+      black: "A",
+      white: "B",
+      tournament: "テスト棋戦",
+      startDatetime: "2024/05/01",
+    });
+    expect(csa).toEqual(ki2);
   });
 
   it("indexRecord: errors", () => {

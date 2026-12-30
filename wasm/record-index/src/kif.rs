@@ -1,8 +1,11 @@
-//! KIF 形式の読み込み。tsshogi の importKIF (kakinoki.ts) と同じ規則で本譜とメタ情報を読む。
+//! KIF 形式の読み込みと、KI2 形式と共通の処理。
+//! tsshogi の importKIF・importKI2 (kakinoki.ts) と同じ規則で本譜とメタ情報を読む。
+//! KI2 形式に固有の行 (指し手・変化・終局) は ki2.rs で読む。
 //!
 //! 消費時間・コメント・しおりはインデクスに使わないため読まない。
 
 use crate::game::{Game, Metadata};
+use crate::ki2;
 use crate::record::{NodeMove, Record, SpecialType};
 use crate::text::{char_to_number, char_to_piece_type, js_trim, string_to_number, string_to_piece_type};
 use shogihome_shogi::board::*;
@@ -201,7 +204,7 @@ fn read_hand(position: &mut Board, color: u8, data: &str) -> Result<(), String> 
     Ok(())
 }
 
-const PIECE_NAMES: [&str; 19] = [
+pub(crate) const PIECE_NAMES: [&str; 19] = [
     "王", "玉", "飛", "龍", "竜", "角", "馬", "金", "銀", "成銀", "全", "桂", "成桂", "圭", "香", "成香", "杏", "歩", "と",
 ];
 
@@ -273,7 +276,7 @@ fn match_special_move(data: &str) -> Option<(i64, &str)> {
     Some((number, &s[..end]))
 }
 
-fn special_type_by_name(name: &str) -> Option<SpecialType> {
+pub(crate) fn special_type_by_name(name: &str) -> Option<SpecialType> {
     Some(match name {
         "中断" => SpecialType::Interrupt,
         "投了" => SpecialType::Resign,
@@ -343,8 +346,24 @@ fn set_metadata(metadata: &mut Metadata, key: &str, value: &str) {
     *slot = Some(value.to_string());
 }
 
+#[derive(PartialEq, Eq, Clone, Copy)]
+enum Format {
+    Kif,
+    Ki2,
+}
+
 /// tsshogi の importKIF
 pub fn import_kif(data: &str) -> Result<Game, String> {
+    import_kakinoki(data, Format::Kif)
+}
+
+/// tsshogi の importKI2
+pub fn import_ki2(data: &str) -> Result<Game, String> {
+    import_kakinoki(data, Format::Ki2)
+}
+
+/// tsshogi の importKakinoki
+fn import_kakinoki(data: &str, format: Format) -> Result<Game, String> {
     let mut metadata = Metadata::default();
     let mut position = Board::parse_sfen(STANDARD_SFEN).unwrap();
     let mut record: Option<Record> = None;
@@ -365,15 +384,31 @@ pub fn import_kif(data: &str) -> Result<Game, String> {
             LineType::Board => read_board(&mut position, parsed.data)?,
             LineType::BlackTurn => position.turn = BLACK,
             LineType::WhiteTurn => position.turn = WHITE,
-            LineType::Move => {
+            LineType::Move if format == Format::Kif => {
                 let r = record.get_or_insert_with(|| Record::new(position.clone()));
                 read_move(r, parsed.data)?;
             }
-            LineType::Move2 => return Err(format!("invalid line: {}", line)),
-            LineType::Branch
-            | LineType::Comment
+            LineType::Move2 if format == Format::Ki2 => {
+                let r = record.get_or_insert_with(|| Record::new(position.clone()));
+                ki2::read_moves(r, parsed.data)?;
+            }
+            LineType::Move | LineType::Move2 => return Err(format!("invalid line: {}", line)),
+            // KIF では指し手に手数が付いているため読む必要がない。
+            // KI2 でも、指し手が始まる前 (ヘッダー部) にあるものは無視する。
+            LineType::Branch => {
+                if let (Format::Ki2, Some(r)) = (format, record.as_mut()) {
+                    ki2::read_branch(r, parsed.data)?;
+                }
+            }
+            // KIF では終局の手が指し手としても書かれているため読む必要がない。
+            LineType::EndOfGame => {
+                if format == Format::Ki2 {
+                    let r = record.get_or_insert_with(|| Record::new(position.clone()));
+                    ki2::read_end_of_game(r, parsed.data);
+                }
+            }
+            LineType::Comment
             | LineType::Bookmark
-            | LineType::EndOfGame
             | LineType::ProgramComment
             | LineType::Unknown => {}
         }

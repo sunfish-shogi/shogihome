@@ -39,6 +39,11 @@ export type Manifest = {
   deletedGameIds: number[];
   /** ディレクトリの相対パス ("" はルート) → mtime (ns、文字列)。最後に完了したスキャンの時点のもの */
   directories: Record<string, string>;
+  /**
+   * 最後に完了したスキャンで対象にした拡張子 (昇順)。directories と同時に置き換える。
+   * 記録が無い場合は、対応形式が増える前のバージョンで作られたインデクスである。
+   */
+  scannedExtensions?: string[];
   /** 読み込みに失敗したファイル (相対パスの順) */
   errors: ManifestError[];
   /** 最後に完了したスキャンの時刻 (ms) */
