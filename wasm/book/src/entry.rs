@@ -126,6 +126,12 @@ pub fn merge_entries(base: Option<Entry>, patch: Option<&Entry>) -> Option<Entry
             moves.push(m.clone());
         }
     }
+    // 出現回数の多い順に並べ替える (types.ts の sortMovesByCount)。同じ回数の指し手は元の順序を保つ。
+    moves.sort_by(|a, b| {
+        or_zero(b.count)
+            .partial_cmp(&or_zero(a.count))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
 
     Some(Entry {
         patch: false,
@@ -143,4 +149,49 @@ pub fn merge_entries(base: Option<Entry>, patch: Option<&Entry>) -> Option<Entry
             None => patch.min_ply,
         },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(patch: bool, moves: &[(&str, Option<f64>)]) -> Entry {
+        Entry {
+            patch,
+            moves: moves
+                .iter()
+                .map(|(usi, count)| BookMove {
+                    usi: usi.to_string(),
+                    count: *count,
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    fn usi_list(entry: &Entry) -> Vec<&str> {
+        entry.moves.iter().map(|m| m.usi.as_str()).collect()
+    }
+
+    #[test]
+    fn test_merge_sorts_all_moves_by_count() {
+        let base = entry(
+            false,
+            &[("7g7f", Some(3.0)), ("2g2f", Some(2.0)), ("9g9f", None), ("1g1f", None)],
+        );
+        let patch = entry(true, &[("5g5f", Some(4.0)), ("2g2f", Some(3.0)), ("3g3f", Some(3.0))]);
+        let merged = merge_entries(Some(base.clone()), Some(&patch)).unwrap();
+        // 同じ回数の指し手は元の順序を保つ
+        assert_eq!(usi_list(&merged), ["2g2f", "5g5f", "7g7f", "3g3f", "9g9f", "1g1f"]);
+    }
+
+    #[test]
+    fn test_merge_keeps_order_without_patch() {
+        let unsorted = entry(false, &[("7g7f", Some(1.0)), ("2g2f", Some(2.0))]);
+        let merged = merge_entries(Some(unsorted.clone()), None).unwrap();
+        assert_eq!(merged, unsorted);
+        let merged = merge_entries(None, Some(&unsorted)).unwrap();
+        assert_eq!(merged, unsorted);
+    }
 }
