@@ -285,6 +285,42 @@ describe("record-index/update", () => {
     }
   });
 
+  it("newly supported formats are found under directories that could not be read", async () => {
+    const dirs = newDirs();
+    writeFile(dirs.root, "d/sub/a.kif", kif(0, 0));
+    writeFile(dirs.root, "d/sub/b.csa", "PI\n+\n+7776FU\n");
+    const { index } = RootIndex.open(dirs.index, versions);
+    try {
+      await updateRoot(options(dirs.root, index, { extensions: [".kif", ".kifu"] }));
+      // 対応形式が増えた後の最初と次のスキャンで、親ディレクトリが読めない
+      const target = resolveRelPath(dirs.root, "d");
+      const original = fs.promises.readdir;
+      const spy = vi.spyOn(fs.promises, "readdir").mockImplementation(((
+        p: fs.PathLike,
+        ...args: unknown[]
+      ) => {
+        if (path.resolve(p.toString()) === path.resolve(target)) {
+          return Promise.reject(Object.assign(new Error("EACCES"), { code: "EACCES" }));
+        }
+        return (original as (...a: unknown[]) => unknown)(p, ...args);
+      }) as typeof original);
+      try {
+        await updateRoot(options(dirs.root, index, { quick: true }));
+        await updateRoot(options(dirs.root, index, { quick: true }));
+      } finally {
+        spy.mockRestore();
+      }
+      expect(indexedPaths(index)).toEqual(["d/sub/a.kif"]);
+      // 読めるようになれば、簡易スキャンで拾える
+      const result = await updateRoot(options(dirs.root, index, { quick: true }));
+      expect(result).toEqual({ added: 1, removed: 0, errors: 0 });
+      expect(indexedPaths(index).sort()).toEqual(["d/sub/a.kif", "d/sub/b.csa"]);
+      expect(Object.values(index.manifest.directories)).not.toContain("unavailable");
+    } finally {
+      index.close();
+    }
+  });
+
   it("batch size is enforced within a directory", async () => {
     const dirs = newDirs();
     for (let i = 0; i < 10; i++) {

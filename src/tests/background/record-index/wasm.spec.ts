@@ -60,11 +60,7 @@ const specialMoveCodes: { [type: string]: number } = {
 };
 
 /** tsshogi で読み込んだ本譜の局面 (SFEN の手数を 1 にしたもの) */
-function mainlineByTsshogi(text: string, format: RecordIndexFormat): string[] | Error {
-  const record = importers[format](text);
-  if (record instanceof Error) {
-    return record;
-  }
+function mainlineByTsshogi(record: Record): string[] {
   record.goto(0);
   const sfens = [record.position.getSFEN(1)];
   while (record.goForward()) {
@@ -77,8 +73,7 @@ function mainlineByTsshogi(text: string, format: RecordIndexFormat): string[] | 
 }
 
 /** tsshogi で読み込んだ本譜の最後の手の nextMove。局面の重複で省かれる場合は確かめない。 */
-function endingByTsshogi(text: string, format: RecordIndexFormat): number {
-  const record = importers[format](text) as Record;
+function endingByTsshogi(record: Record): number {
   record.goto(0);
   while (record.goForward()) {
     const move = record.current.move;
@@ -89,13 +84,19 @@ function endingByTsshogi(text: string, format: RecordIndexFormat): number {
   return NEXT_MOVE_NONE;
 }
 
-function expectSameMainline(text: string, name: string, format = RecordIndexFormat.KIF) {
-  const expected = mainlineByTsshogi(text, format);
+/** tsshogi と同じ結果になることを確かめ、tsshogi で読み込んだ結果を返す。 */
+function expectSameMainline(
+  text: string,
+  name: string,
+  format = RecordIndexFormat.KIF,
+): Record | Error {
+  const record = importers[format](text);
   const actual = wasm.debugPositions(format, text);
-  if (expected instanceof Error) {
-    expect(actual, `${name}: tsshogi failed with ${expected.message}`).toBeInstanceOf(Error);
-    return;
+  if (record instanceof Error) {
+    expect(actual, `${name}: tsshogi failed with ${record.message}`).toBeInstanceOf(Error);
+    return record;
   }
+  const expected = mainlineByTsshogi(record);
   if (actual instanceof Error) {
     throw new Error(`${name}: ${actual.message}`);
   }
@@ -105,8 +106,9 @@ function expectSameMainline(text: string, name: string, format = RecordIndexForm
     throw new Error(`${name}: ${game.message}`);
   }
   if (game.plies.at(-1) === expected.length - 1) {
-    expect(game.nextMoves.at(-1), name).toBe(endingByTsshogi(text, format));
+    expect(game.nextMoves.at(-1), name).toBe(endingByTsshogi(record));
   }
+  return record;
 }
 
 function listFiles(dir: string, extensions: string[]): string[] {
@@ -252,52 +254,58 @@ describe("record-index/wasm", () => {
       const kif = exportKIF(record, {});
       expectSameMainline(kif, `random record #${i}`);
       const ki2 = exportKI2(record, {});
-      expect(importKI2(ki2)).toBeInstanceOf(Record);
-      expectSameMainline(ki2, `random record #${i} (KI2)`, RecordIndexFormat.KI2);
+      expect(
+        expectSameMainline(ki2, `random record #${i} (KI2)`, RecordIndexFormat.KI2),
+      ).toBeInstanceOf(Record);
       for (const v3 of [undefined, { milliseconds: true }]) {
         const csa = exportCSA(record, { v3 });
-        expect(importCSA(csa)).toBeInstanceOf(Record);
-        expectSameMainline(csa, `random record #${i} (CSA)`, RecordIndexFormat.CSA);
+        expect(
+          expectSameMainline(csa, `random record #${i} (CSA)`, RecordIndexFormat.CSA),
+        ).toBeInstanceOf(Record);
       }
     }
   });
 
-  it("same mainline as tsshogi: relative notations of KI2", () => {
-    // 同じ種類の駒を並べた局面で、全ての相対表記の解釈 (エラーになる場合を含む) を比べる
-    const random = createRandom(2);
-    const pieces = ["金", "銀", "と", "成銀", "桂", "香", "飛", "角", "馬", "龍", "王", "歩"];
-    const boardNames: { [name: string]: string } = { 成銀: "全", 王: "玉" };
-    let resolved = 0;
-    for (let i = 0; i < 240; i++) {
-      const piece = pieces[i % pieces.length];
-      const white = random(2) === 1;
-      const count = piece === "馬" || piece === "龍" ? 2 : 2 + random(4);
-      const cells = Array.from({ length: 81 }, () => " ・");
-      // 移動先は中央の 5五 とし、周囲の 5×5 マスに置く
-      for (let n = 0; n < count; n++) {
-        const index = (2 + random(5)) * 9 + 2 + random(5);
-        if (index !== 40) {
-          cells[index] = (white ? "v" : " ") + (boardNames[piece] || piece);
+  // カバレッジの計測中は遅くなるため、駒の種類ごとにテストを分ける
+  it.each(["金", "銀", "と", "成銀", "桂", "香", "飛", "角", "馬", "龍", "王", "歩"])(
+    "same mainline as tsshogi: relative notations of KI2 (%s)",
+    (piece) => {
+      // 同じ種類の駒を並べた局面で、全ての相対表記の解釈 (エラーになる場合を含む) を比べる
+      const random = createRandom(piece.charCodeAt(0));
+      const boardName = { 成銀: "全", 王: "玉" }[piece] ?? piece;
+      const droppable = "歩香桂銀金角飛".includes(piece);
+      let resolved = 0;
+      for (let i = 0; i < 10; i++) {
+        const white = i % 2 === 1;
+        const count = piece === "馬" || piece === "龍" ? 2 : 2 + random(4);
+        const cells = Array.from({ length: 81 }, () => " ・");
+        // 移動先は中央の 5五 とし、周囲の 5×5 マスに置く
+        for (let n = 0; n < count; n++) {
+          const index = (2 + random(5)) * 9 + 2 + random(5);
+          if (index !== 40) {
+            cells[index] = (white ? "v" : " ") + boardName;
+          }
         }
-      }
-      const ranks = "一二三四五六七八九";
-      let header = `${white ? "後手" : "先手"}の持駒：${random(2) && !boardNames[piece] && !"と馬龍".includes(piece) ? piece : "なし"}\n`;
-      for (let y = 0; y < 9; y++) {
-        header += `|${cells.slice(y * 9, y * 9 + 9).join("")}|${ranks[y]}\n`;
-      }
-      header += white ? "後手番\n" : "先手番\n";
-      for (const horizontal of ["", "左", "直", "右"]) {
-        for (const vertical of ["", "引", "寄", "上", "行"]) {
-          for (const suffix of ["", "成", "不成", "打"]) {
-            const text = `${header}▲５五${piece}${horizontal}${vertical}${suffix}\n`;
-            expectSameMainline(text, text, RecordIndexFormat.KI2);
-            resolved += importKI2(text) instanceof Error ? 0 : 1;
+        const hand = droppable && random(2) ? piece : "なし";
+        let header = `${white ? "後手" : "先手"}の持駒：${hand}\n`;
+        for (let y = 0; y < 9; y++) {
+          header += `|${cells.slice(y * 9, y * 9 + 9).join("")}|${"一二三四五六七八九"[y]}\n`;
+        }
+        header += white ? "後手番\n" : "先手番\n";
+        for (const horizontal of ["", "左", "直", "右"]) {
+          for (const vertical of ["", "引", "寄", "上", "行"]) {
+            for (const suffix of ["", "成", "不成", "打"]) {
+              const text = `${header}▲５五${piece}${horizontal}${vertical}${suffix}\n`;
+              const record = expectSameMainline(text, text, RecordIndexFormat.KI2);
+              resolved += record instanceof Error ? 0 : 1;
+            }
           }
         }
       }
-    }
-    expect(resolved).toBeGreaterThan(1000);
-  });
+      // 「打」の 200 通りのほかにも、移動元が決まるものがある
+      expect(resolved).toBeGreaterThan(200);
+    },
+  );
 
   it("same mainline as tsshogi: dialects of KI2", () => {
     const cases = [
@@ -379,6 +387,11 @@ describe("record-index/wasm", () => {
       // 段ごとの盤面 (空白がまとめられたものを含む)
       "P1-KY-KE-GI-KI-OU-KI-GI-KE-KY\nP2 * -HI *  *  *  *  * -KA * \nP3 *  * -FU\n" + moves,
       "P1-KY-KE-GI-KI-OU-KI-GI-KE-KY\nP2 * -HI * * * * * -KA *\nP7+FU+FU+FU+FU+FU+FU+FU+FU+FU\n+\n+7776FU\n",
+      // 空きマスと駒の間の空白が無いもの (tsshogi ではエラーになる)
+      "P2 *-HI * * * * * -KA *\nP7+FU+FU+FU+FU+FU+FU+FU+FU+FU\n+\n+7776FU\n",
+      "P2 * -HI *  *  *  *  *-KA * \n+\n",
+      "P2-HI *+FU *  *  *  *  *  * \n+\n",
+      "P2 *  *  *  *  *  *  *  *+OU\n+\n",
       "P5 *  *  *  * +XX *  *  *  * \n+\n",
       // 駒別の配置と持ち駒
       "P-51OU\nP+59OU00HI00KA00KI\nP-00AL\n+\n+0052KI\n",

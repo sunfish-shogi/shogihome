@@ -258,8 +258,8 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
   const scannedExtensions = [...options.extensions].sort();
   // 対象の拡張子が前回のスキャンから変わった場合 (アプリの更新で対応形式が増えた場合など) は、
   // mtime が変わっていないディレクトリにも新しく対象になったファイルがあり得るため、完全スキャンにする
-  const quick =
-    options.quick && isSameArray(scannedExtensions, index.manifest.scannedExtensions ?? []);
+  const extensionsChanged = !isSameArray(scannedExtensions, index.manifest.scannedExtensions ?? []);
+  const quick = options.quick && !extensionsChanged;
   /**
    * 読み込みに失敗したファイルの、置き換える古い棋譜の gameId。
    * エラーの一覧はスキャンが完了したときだけ保存するため、古い棋譜もそのときまで無効にしない
@@ -405,7 +405,9 @@ export async function updateRoot(options: UpdateOptions): Promise<UpdateResult> 
       // 読めなかったディレクトリ (一時的なエラーの場合もある) は、その下も含めて前回の内容を残す
       for (const [relDir, mtimeNs] of Object.entries(index.manifest.directories)) {
         if (isSameOrUnder(relDir, dir.relDir)) {
-          directories[relDir] = mtimeNs;
+          // 対象の拡張子が変わった場合は、その下のディレクトリも新しい拡張子では調べていないため、
+          // 読めるようになったときに mtime によらず列挙する
+          directories[relDir] = extensionsChanged ? UNAVAILABLE_DIRECTORY_MTIME : mtimeNs;
         }
       }
       // 読めなかったディレクトリ自身は、どの mtime とも一致しない値で記録し、次の簡易スキャンで必ず列挙する

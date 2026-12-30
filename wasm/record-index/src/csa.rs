@@ -59,19 +59,13 @@ fn read_standard_position(line: &str) -> Option<Board> {
     Some(position)
 }
 
-/// `^P[1-9]( \* ?|[-+][A-Z][A-Z]){9}$` に一致すれば、段と各マスの内容 (None は空きマス) を返す。
-///
-/// 空きマスは正しくは " * " だが、連続する空白が 1 つにまとめられた " * * " のような行もあるため、
-/// 後ろの空白は次のマスの先頭とみなせる場合がある。
-fn match_rank(line: &str) -> Option<(u8, [Option<&[u8]>; 9])> {
-    let b = line.as_bytes();
-    let rank = match b {
-        [b'P', rank @ b'1'..=b'9', ..] => rank - b'0',
-        _ => return None,
+/// `^P[1-9]( \* ?|[-+][A-Z][A-Z]){9}$` に一致するかどうか。
+fn is_rank(line: &str) -> bool {
+    let mut rest = match line.as_bytes() {
+        [b'P', b'1'..=b'9', rest @ ..] => rest,
+        _ => return false,
     };
-    let mut rest = &b[2..];
-    let mut cells = [None; 9];
-    for cell in cells.iter_mut() {
+    for _ in 0..9 {
         match rest {
             [b' ', b'*', tail @ ..] => {
                 rest = match tail {
@@ -82,13 +76,36 @@ fn match_rank(line: &str) -> Option<(u8, [Option<&[u8]>; 9])> {
                 };
             }
             [b'+' | b'-', b'A'..=b'Z', b'A'..=b'Z', tail @ ..] => {
-                *cell = Some(&rest[..3]);
                 rest = tail;
             }
-            _ => return None,
+            _ => return false,
         }
     }
-    rest.is_empty().then_some((rank, cells))
+    rest.is_empty()
+}
+
+/// tsshogi の parseRank。is_rank に一致する行を読む。
+///
+/// 空きマスは正しくは " * " だが、連続する空白が 1 つにまとめられた " * * " のような行もあるため、
+/// 3 文字先が "*" であれば 1 文字戻る。それ以外で空白が足りない行 (" *-HI" など) は、
+/// tsshogi と同じく駒の名前の位置がずれてエラーになる。
+fn read_rank(position: &mut Board, line: &str) -> Result<(), String> {
+    let b = line.as_bytes();
+    let rank = b[1] - b'0';
+    let mut begin = 2;
+    for file in (1..=9).rev() {
+        let section = b.get(begin..).unwrap_or_default();
+        begin += 3;
+        if b.get(begin) == Some(&b'*') {
+            begin -= 1;
+        }
+        if section.first() == Some(&b' ') {
+            continue;
+        }
+        let t = section.get(1..3).and_then(piece_type_by_name).ok_or_else(|| invalid_piece(line))?;
+        position.squares[square_index(file, rank)] = make_piece(color_by_sign(section[0]), t);
+    }
+    Ok(())
 }
 
 fn invalid_piece(line: &str) -> String {
@@ -231,14 +248,8 @@ impl Header {
             set_metadata(&mut self.metadata, line);
         } else if let Some(position) = read_standard_position(line) {
             self.position = position;
-        } else if let Some((rank, cells)) = match_rank(line) {
-            for (x, cell) in cells.iter().enumerate() {
-                if let Some(cell) = cell {
-                    let t = piece_type_by_name(&cell[1..]).ok_or_else(|| invalid_piece(line))?;
-                    self.position.squares[square_index(9 - x as u8, rank)] =
-                        make_piece(color_by_sign(cell[0]), t);
-                }
-            }
+        } else if is_rank(line) {
+            read_rank(&mut self.position, line)?;
         } else if line.starts_with("P+") || line.starts_with("P-") {
             read_pieces(&mut self.position, line)?;
         } else if line == "+" || line == "-" {
@@ -342,12 +353,17 @@ PI
 
     #[test]
     fn collapsed_spaces() {
-        let normal = match_rank("P2 * -HI *  *  *  *  * -KA * ").unwrap();
-        let collapsed = match_rank("P2 * -HI * * * * * -KA *").unwrap();
-        assert_eq!(normal, collapsed);
-        assert_eq!(normal.0, 2);
-        assert!(match_rank("P2 *  *  * ").is_none());
-        assert!(match_rank("P2 *  *  *  *  *  *  *  *  *  * ").is_none());
+        let read = |line: &str| {
+            assert!(is_rank(line));
+            let mut position = Board::empty();
+            read_rank(&mut position, line).map(|_| position.to_sfen())
+        };
+        let expected = "9/1r5b1/9/9/9/9/9/9/9 b - 1";
+        assert_eq!(read("P2 * -HI *  *  *  *  * -KA * ").unwrap(), expected);
+        assert_eq!(read("P2 * -HI * * * * * -KA *").unwrap(), expected);
+        assert!(read("P2 *-HI * * * * * -KA *").is_err());
+        assert!(!is_rank("P2 *  *  * "));
+        assert!(!is_rank("P2 *  *  *  *  *  *  *  *  *  * "));
     }
 
     #[test]
