@@ -132,15 +132,15 @@ body::-webkit-scrollbar {
 @keyframes scroll-fade {
   from {
     --scroll-fade-top: 0px;
-    --scroll-fade-bottom: 40px;
+    --scroll-fade-bottom: 27px;
   }
   5%,
   95% {
-    --scroll-fade-top: 40px;
-    --scroll-fade-bottom: 40px;
+    --scroll-fade-top: 27px;
+    --scroll-fade-bottom: 27px;
   }
   to {
-    --scroll-fade-top: 40px;
+    --scroll-fade-top: 27px;
     --scroll-fade-bottom: 0px;
   }
 }
