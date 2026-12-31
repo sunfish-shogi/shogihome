@@ -1278,4 +1278,47 @@ describe("store/index", () => {
       withCopyButton: true,
     });
   });
+
+  describe("loadRemoteRecordFile", () => {
+    const url = "https://example.com/record.kif";
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      mockAPI.loadRemoteTextFile.mockReset();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("enableAutoUpdateByDefault", async () => {
+      mockAPI.loadRemoteTextFile.mockResolvedValue(sampleKIF);
+      const store = createStore();
+      store.loadRemoteRecordFile(url);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.remoteRecordFileURL).toBe(url);
+      expect(store.remoteRecordAutoUpdate).toBe(true);
+      expect(mockAPI.loadRemoteTextFile).toBeCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(10 * 1000);
+      expect(mockAPI.loadRemoteTextFile).toBeCalledTimes(2);
+
+      // 手動で無効にした後の再取得では有効に戻さない。
+      store.remoteRecordAutoUpdate = false;
+      store.loadRemoteRecordFile();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(mockAPI.loadRemoteTextFile).toBeCalledTimes(3);
+      expect(store.remoteRecordAutoUpdate).toBe(false);
+    });
+
+    it("doNotEnableAutoUpdateIfGameFinished", async () => {
+      mockAPI.loadRemoteTextFile.mockResolvedValue(sampleKIF + "  11 投了\n");
+      const store = createStore();
+      store.loadRemoteRecordFile(url);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.remoteRecordFileURL).toBe(url);
+      expect(store.remoteRecordAutoUpdate).toBe(false);
+      await vi.advanceTimersByTimeAsync(10 * 1000);
+      expect(mockAPI.loadRemoteTextFile).toBeCalledTimes(1);
+    });
+  });
 });
