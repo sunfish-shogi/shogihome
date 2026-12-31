@@ -1823,6 +1823,12 @@ class Store {
     useBusyState().retain();
     this.recordManager
       .importRecordFromRemoteURL(url)
+      .then((result) => {
+        // 新しく読み込んだ棋譜が終局していなければ、デフォルトで自動更新を有効にする。
+        if (url && result && !result.gameFinished) {
+          this.startRemoteRecordAutoUpdate();
+        }
+      })
       .catch((e) => useErrorStore().add(e))
       .finally(() => useBusyState().release());
   }
