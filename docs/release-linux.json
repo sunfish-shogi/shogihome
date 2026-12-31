@@ -1,12 +1,12 @@
 {
  "stable": {
-  "version": "1.29.2",
-  "tag": "v1.29.2",
-  "link": "https://github.com/sunfish-shogi/shogihome/releases/tag/v1.29.2"
- },
- "latest": {
   "version": "1.30.0",
   "tag": "v1.30.0",
   "link": "https://github.com/sunfish-shogi/shogihome/releases/tag/v1.30.0"
+ },
+ "latest": {
+  "version": "1.31.0",
+  "tag": "v1.31.0",
+  "link": "https://github.com/sunfish-shogi/shogihome/releases/tag/v1.31.0"
  }
 }
