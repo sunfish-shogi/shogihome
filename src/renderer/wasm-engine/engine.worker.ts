@@ -84,7 +84,8 @@ async function importFactory(manifest: EngineManifest, moduleURL: string): Promi
     const blobURL = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
     try {
       return {
-        factory: (await import(/* @vite-ignore */ blobURL)).default as EngineFactory,
+        factory: (await import(/* @vite-ignore */ /* webpackIgnore: true */ blobURL))
+          .default as EngineFactory,
         // pthread の Worker には、取得済みの**元の**ソースを Blob で渡す。
         // URL を渡すと、スレッドの数 (PTHREAD_POOL_SIZE) だけ同じ URL が
         // importScripts され、そのたびにリクエストが出る (YaneuraOu の配布物では
@@ -97,7 +98,8 @@ async function importFactory(manifest: EngineManifest, moduleURL: string): Promi
     }
   }
   return {
-    factory: (await import(/* @vite-ignore */ moduleURL)).default as EngineFactory,
+    factory: (await import(/* @vite-ignore */ /* webpackIgnore: true */ moduleURL))
+      .default as EngineFactory,
     mainScript: moduleURL,
   };
 }
