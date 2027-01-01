@@ -47,8 +47,8 @@ export function calculateGameStatistics(results: GameResults): GameStatistics {
   const winRate = wins / n;
   const winRateCI = calculateWinRateConfidenceInterval(Z_VALUE_95, winRate, n);
   const rating = calculateEloRatingFromWinRate(winRate);
-  const ratingLower = calculateEloRatingFromWinRate(winRate - winRateCI);
-  const ratingUpper = calculateEloRatingFromWinRate(winRate + winRateCI);
+  const ratingLower = calculateEloRatingFromWinRate(winRateCI.lower);
+  const ratingUpper = calculateEloRatingFromWinRate(winRateCI.upper);
   const zValue = Math.abs(calculateZValue(results.player1.win, n, 0.5));
   return {
     rating,
