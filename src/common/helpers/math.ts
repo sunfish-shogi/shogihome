@@ -10,7 +10,6 @@ export function calculateEloRatingFromWinRate(winRate: number) {
 }
 
 // Wilson のスコア区間により勝率の信頼区間を計算する。
-// Wald 法と異なり、対局数が少ない場合や勝率が 0 や 1 に近い場合も区間が [0, 1] に収まる。
 export function calculateWinRateConfidenceInterval(
   zValue: number,
   winRate: number,
