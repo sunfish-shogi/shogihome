@@ -9,8 +9,23 @@ export function calculateEloRatingFromWinRate(winRate: number) {
   return 400 * Math.log10(winRate / (1 - winRate));
 }
 
-export function calculateWinRateConfidenceInterval(zValue: number, winRate: number, n: number) {
-  return zValue * Math.sqrt((winRate * (1 - winRate)) / n);
+// Wilson のスコア区間により勝率の信頼区間を計算する。
+// Wald 法と異なり、対局数が少ない場合や勝率が 0 や 1 に近い場合も区間が [0, 1] に収まる。
+export function calculateWinRateConfidenceInterval(
+  zValue: number,
+  winRate: number,
+  n: number,
+): { lower: number; upper: number } {
+  const z2 = zValue * zValue;
+  const denominator = 1 + z2 / n;
+  const center = (winRate + z2 / (2 * n)) / denominator;
+  const margin =
+    (zValue * Math.sqrt((winRate * (1 - winRate)) / n + z2 / (4 * n * n))) / denominator;
+  return {
+    // 全敗の下限は 0、全勝の上限は 1 に厳密に一致するため、浮動小数点の誤差を避けて直接返す。
+    lower: winRate === 0 ? 0 : center - margin,
+    upper: winRate === 1 ? 1 : center + margin,
+  };
 }
 
 // 重みに比例した確率で要素を 1 つ選択する。

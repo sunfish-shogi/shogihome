@@ -10,8 +10,8 @@ describe("game/result", () => {
       total: 21,
     });
     expect(statistics.rating.toPrecision(6)).toBe("279.588");
-    expect(statistics.ratingLower.toPrecision(6)).toBe("116.129");
-    expect(statistics.ratingUpper.toPrecision(6)).toBe("NaN");
+    expect(statistics.ratingLower.toPrecision(6)).toBe("76.0830");
+    expect(statistics.ratingUpper.toPrecision(6)).toBe("483.093");
     expect(statistics.zValue.toPrecision(6)).toBe("2.82843");
     expect(statistics.npIsGreaterThan5).toBeTruthy();
     expect(statistics.significance5pc).toBeTruthy();
@@ -28,8 +28,8 @@ describe("game/result", () => {
     });
     expect(statistics.npIsGreaterThan5).toBeFalsy();
     expect(statistics.rating.toPrecision(6)).toBe("381.697");
-    expect(statistics.ratingLower.toPrecision(6)).toBe("158.982");
-    expect(statistics.ratingUpper.toPrecision(6)).toBe("NaN");
+    expect(statistics.ratingLower.toPrecision(6)).toBe("67.4331");
+    expect(statistics.ratingUpper.toPrecision(6)).toBe("695.961");
     expect(statistics.zValue.toPrecision(6)).toBe("2.52982");
     expect(statistics.significance5pc).toBeTruthy();
     expect(statistics.significance1pc).toBeFalsy();
@@ -45,10 +45,23 @@ describe("game/result", () => {
     });
     expect(statistics.npIsGreaterThan5).toBeTruthy();
     expect(statistics.rating.toPrecision(6)).toBe("223.438");
-    expect(statistics.ratingLower.toPrecision(6)).toBe("148.469");
-    expect(statistics.ratingUpper.toPrecision(6)).toBe("323.370");
+    expect(statistics.ratingLower.toPrecision(6)).toBe("140.293");
+    expect(statistics.ratingUpper.toPrecision(6)).toBe("306.582");
     expect(statistics.zValue.toPrecision(6)).toBe("5.58440");
     expect(statistics.significance5pc).toBeTruthy();
     expect(statistics.significance1pc).toBeTruthy();
+  });
+
+  it("statistics/allWins", async () => {
+    const statistics = calculateGameStatistics({
+      player1: { name: "Player1", win: 10, winBlack: 5, winWhite: 5 },
+      player2: { name: "Player2", win: 0, winBlack: 0, winWhite: 0 },
+      draw: 0,
+      invalid: 0,
+      total: 10,
+    });
+    expect(statistics.rating).toBe(Infinity);
+    expect(statistics.ratingLower.toPrecision(6)).toBe("166.195");
+    expect(statistics.ratingUpper).toBe(Infinity);
   });
 });
