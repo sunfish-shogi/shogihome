@@ -667,6 +667,28 @@ describe("usi", () => {
     expect(mockAPI.usiQuit).toBeCalledWith(100);
   });
 
+  it("checkmate/alreadyMated", async () => {
+    mockAPI.usiLaunch.mockResolvedValueOnce(100);
+    mockAPI.usiGoMate.mockResolvedValueOnce();
+    const usi = "position sfen 4k4/4G4/4P4/9/9/9/9/9/9 w - 1";
+    const record = Record.newByUSI(usi) as Record;
+    const player = new USIPlayer(testUSIEngine, { timeoutSeconds: 10 });
+    await player.launch();
+    const handler = {
+      onCheckmate: vi.fn(),
+      onNotImplemented: vi.fn(),
+      onTimeout: vi.fn(),
+      onNoMate: vi.fn(),
+      onError: vi.fn(),
+    };
+    await player.startMateSearch(record.position, usi, 10, handler);
+    onUSICheckmate(100, usi, []);
+    expect(handler.onCheckmate).toBeCalledTimes(1);
+    expect(handler.onCheckmate).toBeCalledWith([]);
+    expect(handler.onError).not.toBeCalled();
+    await player.close();
+  });
+
   it("checkmate/notImplemented", async () => {
     mockAPI.usiLaunch.mockResolvedValueOnce(100);
     mockAPI.usiGoMate.mockResolvedValueOnce();

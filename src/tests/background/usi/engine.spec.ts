@@ -424,6 +424,18 @@ describe("background/usi/engine", () => {
     expect(handlers.checkmate).lastCalledWith("position test05", ["2c2b", "3a2b", "3c3a+"]);
     expect(handlers.checkmateEnd).toBeCalledTimes(5);
 
+    // 0 手詰め (引数も区切りのスペースも無い場合)
+    engine.goMate("position test06");
+    onReceive("checkmate");
+    expect(handlers.checkmate).lastCalledWith("position test06", []);
+    expect(handlers.checkmateEnd).toBeCalledTimes(6);
+
+    // 0 手詰め (区切りのスペースのみの場合)
+    engine.goMate("position test07");
+    onReceive("checkmate ");
+    expect(handlers.checkmate).lastCalledWith("position test07", []);
+    expect(handlers.checkmateEnd).toBeCalledTimes(7);
+
     engine.quit();
     onClose();
     expect(handlers.timeout).not.toBeCalled();
