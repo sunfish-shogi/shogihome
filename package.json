@@ -108,7 +108,7 @@
     "prettier": "^3.10.3",
     "terser-webpack-plugin": "^5.6.1",
     "ts-loader": "^9.5.2",
-    "ts-proto": "^2.24.3",
+    "ts-proto": "^2.25.7",
     "tsc-alias": "^1.9.12",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",
