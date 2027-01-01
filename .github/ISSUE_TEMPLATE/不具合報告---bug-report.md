@@ -22,18 +22,9 @@ A clear and concise description of what the bug is.
 
 ## 再現手順 / To Reproduce
 
-再現手順 / Steps to reproduce the behavior:
 1. Go to '...'
 2. Click on '....'
 3. Scroll down to '....'
-4. See error
-
-## 期待する動作 / Expected behavior
-
-<!--
-期待する動作を明確かつ簡潔に述べてください。
-A clear and concise description of what you expected to happen.
--->
 
 ## スクリーンショット / Screenshots
 
@@ -44,11 +35,19 @@ If applicable, add screenshots to help explain your problem.
 
 ## 環境 / Env.
 
-- OS: [e.g. Windows]
-- Version [e.g. v1.9.0]
-- PC App or Web App
+- OS:
+    - [ ] Windows
+    - [ ] macOS
+    - [ ] Linux
+- Version: (Branch Name, Commit Hash, or Version Number)
+    - 
+- Others:
+    - [ ] Microsoft Store
+    - [ ] Portable
+    - [ ] Web App
+    - [ ] usi-csa-bridge
 
-## その他 / Additional context
+## その他 (任意) / Additional context (Optional)
 
 <!--
 その他に記述すべきことがある場合はここに記入してください。
