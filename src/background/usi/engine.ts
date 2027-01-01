@@ -725,7 +725,8 @@ export class EngineProcess implements USIEngineProcess {
       this.onReadyOk();
     } else if (command.startsWith("bestmove ")) {
       this.onBestMove(command.substring(9));
-    } else if (command.startsWith("checkmate ")) {
+    } else if (command === "checkmate" || command.startsWith("checkmate ")) {
+      // 0 手詰め (既に詰んでいる局面) の場合に引数も区切りのスペースも無しで送信するエンジンがある。
       this.onCheckmate(command.substring(10));
     } else if (command.startsWith("info ")) {
       if (!this.option.discardUSIInfo && this.infoCallback) {
@@ -850,7 +851,8 @@ export class EngineProcess implements USIEngineProcess {
       this.checkmateEndCallback?.(thinkingTimeMs);
       return;
     }
-    this.checkmateCallback?.(this.currentPosition, args.trim().split(" "));
+    const moves = args.trim();
+    this.checkmateCallback?.(this.currentPosition, moves ? moves.split(" ") : []);
     this.checkmateEndCallback?.(thinkingTimeMs);
   }
 

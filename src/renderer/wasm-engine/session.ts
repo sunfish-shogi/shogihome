@@ -404,7 +404,8 @@ class Session {
       this.onReadyOk();
     } else if (command.startsWith("bestmove ")) {
       this.onBestMove(command.substring(9));
-    } else if (command.startsWith("checkmate ")) {
+    } else if (command === "checkmate" || command.startsWith("checkmate ")) {
+      // 0 手詰め (既に詰んでいる局面) の場合に引数も区切りのスペースも無しで送信するエンジンがある。
       this.onCheckmate(command.substring(10));
     } else if (command.startsWith("info ")) {
       if (!this.launchOptions.discardUSIInfo) {
@@ -499,7 +500,7 @@ class Session {
     } else if (value === "nomate") {
       handlers?.onUSINoMate(this.sessionID, usi);
     } else {
-      handlers?.onUSICheckmate(this.sessionID, usi, value.split(" "));
+      handlers?.onUSICheckmate(this.sessionID, usi, value ? value.split(" ") : []);
     }
     this.currentPosition = "";
     this.sendReservedGoCommand();

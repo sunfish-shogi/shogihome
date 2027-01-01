@@ -213,7 +213,8 @@ export async function launchEngine(dir: string): Promise<EngineHandle> {
     },
     waitForResult() {
       return handle.waitFor(
-        (line) => line.startsWith("bestmove ") || line.startsWith("checkmate "),
+        (line) =>
+          line.startsWith("bestmove ") || line === "checkmate" || line.startsWith("checkmate "),
         "bestmove/checkmate",
       );
     },

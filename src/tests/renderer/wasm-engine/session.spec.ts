@@ -208,6 +208,14 @@ describe("wasm-engine/session", () => {
     expect(env.handlers.onUSICheckmateNotImplemented).toHaveBeenCalledWith(sessionID);
   });
 
+  it.each(["checkmate", "checkmate "])("goMate/alreadyMated: '%s'", async (command) => {
+    const env = setup();
+    const sessionID = await launchReady(env);
+    env.manager.goMate(sessionID, "position startpos", 5);
+    env.transport.receive(command);
+    expect(env.handlers.onUSICheckmate).toHaveBeenCalledWith(sessionID, "position startpos", []);
+  });
+
   it("goInfinite/stop", async () => {
     const env = setup();
     const sessionID = await launchReady(env);
