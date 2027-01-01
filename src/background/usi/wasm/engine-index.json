@@ -129,6 +129,43 @@
       ]
     },
     {
+      "id": "komoringheights-v2",
+      "version": "0a2bb1d6e5b4040d",
+      "name": "KomoringHeights 2.0.0 WASM (詰将棋)",
+      "author": "by yaneurao , komori-n",
+      "licenses": [
+        "GPL-3.0-only"
+      ],
+      "packageURL": "https://assets.shogihome.com/komoringheights-v2/20270102.v2_0_0/",
+      "files": [
+        {
+          "path": "LICENSE.txt",
+          "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+          "size": 35147
+        },
+        {
+          "path": "banner.png",
+          "sha256": "331f6167b361d91f76e7af9f12fd32ac13a92806224f315fcf307fcb1a36f178",
+          "size": 13038
+        },
+        {
+          "path": "engine.json",
+          "sha256": "2bd91672f714ae7b06431fab055fea3f7516de49109be3f0bb4465bffa9ef03b",
+          "size": 1080
+        },
+        {
+          "path": "kh.js",
+          "sha256": "31371b094bb543e447085d7887d22bdb00a09c9fdb2f4b3c7e21f2ae8290694c",
+          "size": 205833
+        },
+        {
+          "path": "kh.wasm",
+          "sha256": "031471a94a561e4bbb43be791f069e112d4a2915ad3e242944300025677441e1",
+          "size": 2646575
+        }
+      ]
+    },
+    {
       "id": "komoring-heights",
       "version": "6cc1f5ea80b7bca2",
       "name": "KomoringHeights 1.1.0 WASM (詰将棋)",
