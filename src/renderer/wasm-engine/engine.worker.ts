@@ -164,6 +164,41 @@ async function launch(baseURL: string): Promise<void> {
     // wasm と評価パラメータの取得先。宣言が無ければ従来通りの基準で解決する。
     // (.wasm / .data はグルーコードの隣、dataFiles はマニフェストからの相対)
     const assetBaseURL = manifest.assetBaseURL;
+
+    // debug
+    const OriginalWorker = self.Worker;
+
+    let created = 0;
+    let loaded = 0;
+
+    self.Worker = class extends OriginalWorker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+
+        const id = ++created;
+        console.log(`[pthread ${id}] created`, url);
+
+        this.addEventListener("message", (event) => {
+          if (event.data?.cmd === "loaded") {
+            loaded++;
+            console.log(`[pthread ${id}] loaded`, loaded, created);
+          }
+        });
+
+        this.addEventListener("error", (event) => {
+          console.error(`[pthread ${id}] error`, event.message);
+        });
+
+        this.addEventListener("messageerror", (event) => {
+          console.error(`[pthread ${id}] messageerror`, event);
+        });
+      }
+    };
+
+    setTimeout(() => {
+      console.log("[pthread status]", { created, loaded });
+    }, 5000);
+
     const { factory, mainScript } = await importFactory(manifest, moduleURL);
     const instance = validateEngineInstance(
       await factory({
