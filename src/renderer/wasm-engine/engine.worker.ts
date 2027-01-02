@@ -164,6 +164,7 @@ async function launch(baseURL: string): Promise<void> {
     // wasm と評価パラメータの取得先。宣言が無ければ従来通りの基準で解決する。
     // (.wasm / .data はグルーコードの隣、dataFiles はマニフェストからの相対)
     const assetBaseURL = manifest.assetBaseURL;
+    const { factory, mainScript } = await importFactory(manifest, moduleURL);
 
     // debug
     const OriginalWorker = self.Worker;
@@ -199,7 +200,6 @@ async function launch(baseURL: string): Promise<void> {
       console.log("[pthread status]", { created, loaded });
     }, 5000);
 
-    const { factory, mainScript } = await importFactory(manifest, moduleURL);
     const instance = validateEngineInstance(
       await factory({
         // 標準エラー出力は診断情報として扱い、致命的なエラーとは区別する。
