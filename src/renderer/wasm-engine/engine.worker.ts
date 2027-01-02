@@ -46,7 +46,17 @@ function sendToEngine(line: string): void {
     pendingCommands.push(line);
     return;
   }
-  engine.postMessage(line);
+  // eslint-disable-next-line no-console
+  console.log(line);
+  if (line.startsWith("usi")) {
+    // eslint-disable-next-line no-console
+    console.log("before ccall");
+    const result = engine.ccall("usi_command", "number", ["string"], ["usi"]);
+    // eslint-disable-next-line no-console
+    console.log("after ccall", result);
+  } else {
+    engine.postMessage(line);
+  }
 }
 
 function terminate(): void {
